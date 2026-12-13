@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/01.QuickStart.Console/01.QuickStart.Console.csproj" />
+    <Project Path="src/02.NativeAot.Worker/02.NativeAot.Worker.csproj" />
+    <Project Path="src/03.SqlServer.Cluster/03.SqlServer.Cluster.csproj" />
+    <Project Path="src/04.Benchmarks/04.Benchmarks.csproj" />
+  </Folder>
+</Solution>
