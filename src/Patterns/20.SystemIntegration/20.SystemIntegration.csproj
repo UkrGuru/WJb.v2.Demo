@@ -1,0 +1,12 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <OutputType>Exe</OutputType>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <!-- Use exact local package version -->
+        <PackageReference Include="WJb" Version="2.0.0" />
+    </ItemGroup>
+
+</Project>

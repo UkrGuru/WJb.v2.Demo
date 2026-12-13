@@ -1,8 +1,20 @@
 <Solution>
-  <Folder Name="/src/">
-    <Project Path="src/01.QuickStart.Console/01.QuickStart.Console.csproj" />
-    <Project Path="src/02.NativeAot.Worker/02.NativeAot.Worker.csproj" />
-    <Project Path="src/03.SqlServer.Cluster/03.SqlServer.Cluster.csproj" />
-    <Project Path="src/04.Benchmarks/04.Benchmarks.csproj" />
-  </Folder>
+    <Folder Name="/Patterns/">
+        <Project Path="src/Patterns/01.JobQueues/01.JobQueues.csproj" />
+        <Project Path="src/Patterns/02.EventProcessing/02.EventProcessing.csproj" />
+        <Project Path="src/Patterns/03.Notifications/03.Notifications.csproj" />
+        <Project Path="src/Patterns/04.WorkflowAutomation/04.WorkflowAutomation.csproj" />
+        <Project Path="src/Patterns/10.BulkProcessing/10.BulkProcessing.csproj" />
+        <Project Path="src/Patterns/11.EtlPipelines/11.EtlPipelines.csproj" />
+        <Project Path="src/Patterns/12.BackgroundCompute/12.BackgroundCompute.csproj" />
+        <Project Path="src/Patterns/20.SystemIntegration/20.SystemIntegration.csproj" />
+        <Project Path="src/Patterns/21.ApiMonitoring/21.ApiMonitoring.csproj" />
+        <Project Path="src/Patterns/22.DeviceMonitoring/22.DeviceMonitoring.csproj" />
+    </Folder>
+    <Folder Name="/Basic/">
+    <Project Path="src/Basic/01.QuickStart.Console/01.QuickStart.Console.csproj" />
+    <Project Path="src/Basic/02.NativeAot.Worker/02.NativeAot.Worker.csproj" />
+    <Project Path="src/Basic/03.SqlServer.Cluster/03.SqlServer.Cluster.csproj" />
+    <Project Path="src/Basic/04.Benchmarks/04.Benchmarks.csproj" />
+    </Folder>
 </Solution>

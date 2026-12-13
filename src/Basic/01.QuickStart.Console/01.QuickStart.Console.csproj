@@ -2,12 +2,11 @@
 
     <PropertyGroup>
         <OutputType>Exe</OutputType>
-        <RootNamespace>WJb.Demo.QuickStart</RootNamespace>
     </PropertyGroup>
 
     <ItemGroup>
         <!-- Use exact local package version -->
-        <PackageReference Include="WJb" Version="2.0.0-beta.103.0" />
+        <PackageReference Include="WJb" Version="2.0.0" />
     </ItemGroup>
 
 </Project>
