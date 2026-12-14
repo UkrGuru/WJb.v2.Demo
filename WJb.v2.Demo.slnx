@@ -12,9 +12,10 @@
         <Project Path="src/Patterns/22.DeviceMonitoring/22.DeviceMonitoring.csproj" />
     </Folder>
     <Folder Name="/Basic/">
-    <Project Path="src/Basic/01.QuickStart.Console/01.QuickStart.Console.csproj" />
-    <Project Path="src/Basic/02.NativeAot.Worker/02.NativeAot.Worker.csproj" />
-    <Project Path="src/Basic/03.SqlServer.Cluster/03.SqlServer.Cluster.csproj" />
-    <Project Path="src/Basic/04.Benchmarks/04.Benchmarks.csproj" />
+        <Project Path="src/Basic/01.QuickStart.Console/01.QuickStart.Console.csproj" />
+        <Project Path="src/Basic/02.NativeAot.Worker/02.NativeAot.Worker.csproj" />
+        <Project Path="src/Basic/03.SqlServer.Cluster/03.SqlServer.Cluster.csproj" />
+        <Project Path="src/Basic/04.Benchmarks/04.Benchmarks.csproj" />
+        <Project Path="src/Basic/05.CryptoProbe.Aot/05.CryptoProbe.Aot.csproj" />
     </Folder>
 </Solution>
