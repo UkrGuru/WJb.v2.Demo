@@ -6,7 +6,7 @@ using WJb.SqlServer;
 Console.OutputEncoding = System.Text.Encoding.UTF8;
 
 var connectionString = Environment.GetEnvironmentVariable("WJB_SQL_CONNECTION")
-    ?? "Server=(localdb)\\mssqllocaldb;Database=WJbV2Demo;Trusted_Connection=True;TrustServerCertificate=True;";
+    ?? "Server=(localdb)\\mssqllocaldb2025;Database=WJbV2Demo;Trusted_Connection=True;TrustServerCertificate=True;";
 
 // Ensure clean demo table state before each interactive run
 await ResetDemoQueueAsync(connectionString);
