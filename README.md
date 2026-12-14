@@ -99,6 +99,13 @@ dotnet run --project src/04.Benchmarks -c Release
 
 ---
 
+## Package Documentation
+
+* **[`WJb` Core Engine & Generators](docs/WJb.md)** — Full overview of `WJbApp`, `WJbHost`, Cron scheduling, SoA state architecture, and delivery modes (`InMemory`, `Hybrid`, `Durable`).
+* **[`WJb.SqlServer` Storage Provider](docs/WJb.SqlServer.md)** — Durable SQL Server persistence, atomic lease fencing tokens, and cluster configuration.
+
+---
+
 ## Licensing & Links
 
 * **Official Website, Docs & Downloads Portal:** [wjb.pro](https://wjb.pro)
