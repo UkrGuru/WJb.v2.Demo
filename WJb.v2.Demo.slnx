@@ -11,6 +11,9 @@
         <Project Path="src/Patterns/21.ApiMonitoring/21.ApiMonitoring.csproj" />
         <Project Path="src/Patterns/22.DeviceMonitoring/22.DeviceMonitoring.csproj" />
     </Folder>
+    <Folder Name="/Articles/">
+        <Project Path="src/Articles/01.Interceptors.Aot/01.Interceptors.Aot.csproj" />
+    </Folder>
     <Folder Name="/Basic/">
         <Project Path="src/Basic/01.QuickStart.Console/01.QuickStart.Console.csproj" />
         <Project Path="src/Basic/02.NativeAot.Worker/02.NativeAot.Worker.csproj" />
