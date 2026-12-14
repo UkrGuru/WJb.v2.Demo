@@ -1,5 +1,7 @@
 # WJb v2 — Official Demo & Examples
 
+> **Licensing & Package Access:** This repository showcases the full source code, API surface, and benchmarks for **WJb v2**. The compiled packages (`WJb` with built-in `WJb.Generators`, and `WJb.SqlServer`) are commercial software distributed via the **WJb.Pro Downloads Portal** at [wjb.pro](https://wjb.pro). There are **no runtime license checks or phone-home telemetry** in the binaries — a perpetual license simply grants portal access to download the signed `.nupkg` files.
+
 Interactive examples, Native AOT samples, SQL Server clustering demos, and throughput benchmarks for **WJb v2** — a **NativeAOT-first**, **zero-dependency** background job scheduler and high-throughput message engine for **.NET 11 (C# 15)**.
 
 > **Looking for WJb v1.x?** See the legacy demo repository at [UkrGuru/WJb.Demo](https://github.com).
@@ -61,8 +63,23 @@ Allocated  : 550,200 bytes (0.55 B/op)
 ## Running the Demos
 
 ### Prerequisites
+* A valid **WJb v2** perpetual license (`License ID` + `Email` from your purchase receipt) to access the [WJb.Pro Downloads Portal](https://wjb.pro)
 * [.NET 11 SDK](https://microsoft.com)
 * SQL Server or SQL Server LocalDB (only required for `03.SqlServer.Cluster`)
+
+### Setup Local Package Feed
+1. Log in to the **WJb.Pro Downloads Portal** at [wjb.pro](https://wjb.pro) using your `License ID` and `Email`.
+2. Download the strong-name signed `.nupkg` files (`WJb` and `WJb.SqlServer`) into a local `./packages` folder in the repository root.
+3. Add a `nuget.config` file in the root directory pointing to `./packages` (or register the local source via CLI):
+
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<configuration>
+  <packageSources>
+    <add key="WJb-Local" value="./packages" />
+  </packageSources>
+</configuration>
+```
 
 ### Run via CLI
 ```bash
@@ -84,6 +101,6 @@ dotnet run --project src/04.Benchmarks -c Release
 
 ## Licensing & Links
 
-* **Official Website & Licensing:** [wjb.pro](https://wjb.pro)
+* **Official Website, Docs & Downloads Portal:** [wjb.pro](https://wjb.pro)
 * **Author:** Oleksandr Viktor ([ukrguru.com](https://ukrguru.com))
-* **Demo Repository License:** MIT (see `LICENSE`). Note that the `WJb` and `WJb.SqlServer` packages are commercial software requiring a valid license for development or production use.
+* **Demo Repository License:** MIT (see `LICENSE`). The `WJb` (includes `WJb.Generators`) and `WJb.SqlServer` packages are perpetual commercial software with zero runtime DRM.

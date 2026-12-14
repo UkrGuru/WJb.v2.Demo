@@ -1,0 +1,118 @@
+# WJb.SqlServer
+
+Distributed, crash-safe **SQL Server** storage provider for **WJb v2** on **.NET 11 (C# 15)**.
+
+Designed for multi-instance cluster deployments with monotonic **Fencing Tokens**, lock-free queue claiming (`UPDLOCK, READPAST, ROWLOCK`), batch write-behind ingestion, and zero runtime reflection.
+
+---
+
+## Installation
+
+```bash
+dotnet add package WJb
+dotnet add package WJb.SqlServer
+```
+
+---
+
+## Quick Start
+
+```csharp
+using WJb;
+using WJb.SqlServer;
+
+public readonly record struct OrderCreated(long OrderId, decimal Amount);
+
+await using var host = WJbHost.Create(builder =>
+{
+    // Configure SQL Server persistence (auto-creates schema tables on startup by default)
+    builder.UseSqlServer("Server=localhost;Database=MyApp;Trusted_Connection=True;TrustServerCertificate=True;");
+
+    // Durable payload queue: persisted to SQL Server before acknowledgment
+    builder.Map<OrderCreated>(
+        async (OrderCreated order, CancellationToken ct) =>
+        {
+            Console.WriteLine(\$"Processing order #{order.OrderId} for {order.Amount:C}");
+            return ActionResult.Success();
+        },
+        JobDeliveryMode.Durable);
+
+    // Cluster-wide singleton recurring job protected by distributed leases
+    builder.Schedule("reconcile-payments", static (_, _) =>
+    {
+        Console.WriteLine("Running distributed reconciliation...");
+        return ValueTask.FromResult(ActionResult.Success());
+    })
+    .Cron("*/15 * * * *");
+});
+
+await host.StartAsync();
+
+await host.EnqueueAsync(new OrderCreated(1001, 99.95m));
+
+await host.StopAsync();
+```
+
+---
+
+## Configuration Options
+
+Use the overload `UseSqlServer(Action<SqlServerStorageOptions>)` to customize table names, lease timeouts, node identity, and payload retention:
+
+```csharp
+builder.UseSqlServer(options =>
+{
+    options.ConnectionString = "Server=localhost;Database=MyApp;Trusted_Connection=True;TrustServerCertificate=True;";
+    options.SchemaName = "dbo";
+    options.TableName = "WJb_JobStates";
+    options.QueueTableName = "WJb_PayloadQueue";
+    options.AutoCreateSchema = true;
+    options.RetainCompletedPayloads = false; // false = DELETE on ack; true = mark Status = 2
+    options.LeaseDuration = TimeSpan.FromSeconds(30);
+    options.NodeId = \$"{Environment.MachineName}:worker-1";
+});
+```
+
+---
+
+## How Distributed Safety Works
+
+1. **Atomic Schema Initialization (`sp_getapplock`):**
+   * When multiple nodes start simultaneously against a fresh database, `EnsureSchemaAsync` acquires a transaction-scoped `sp_getapplock` and uses `MERGE ... WITH (HOLDLOCK)` to prevent primary key race conditions.
+2. **Split-Brain Lease Protection (`FencingToken`):**
+   * Scheduled jobs are claimed via an atomic `UPDATE ... OUTPUT inserted.[FencingToken]` that increments `[FencingToken]` on every lease acquisition.
+   * When a node finishes executing a job, `CompleteLeaseAsync` commits the updated state **only if `[FencingToken] = @FencingToken`**. If a node stalls past `LeaseDuration` and another node steals the lease, the stale node's commit is silently rejected.
+3. **High-Throughput Queue Dequeue (`UPDLOCK, READPAST, ROWLOCK`):**
+   * Worker nodes claim pending payloads in batches (`DequeuePayloadBatchAsync`) without blocking each other on locked rows, automatically reclaiming expired leases (`[Status] = 1 AND [LockedUntilTicks] <= @NowTicks`) if a worker crashes mid-flight.
+
+---
+
+## Database Schema
+
+When `AutoCreateSchema` is `true` (default), `WJb.SqlServer` creates two tables with covering polling indexes:
+
+* **`[dbo].[WJb_JobStates]`** — Stores scheduled job metadata (`JobKey`, `Status`, `NextRunTicks`, `LastRunTicks`, `FailureCount`, `FencingToken`, `LockedBy`, `LockedUntilTicks`, `RowVersion`).
+* **`[dbo].[WJb_PayloadQueue]`** — Stores serialized UTF-8 payloads (`SequenceId`, `JobKey`, `PartitionId`, `Status`, `PayloadUtf8`, `EnqueuedUtcTicks`, `LockedBy`, `LockedUntilTicks`).
+
+---
+
+## Native AOT Usage Notes
+
+`WJb` and `WJb.SqlServer` are fully compatible with `PublishAot=true` and emit zero trim or AOT warnings of their own. However, upstream `Microsoft.Data.SqlClient` currently produces `IL2104`, `IL3053`, and `IL2026` warnings during `ilc` compilation. If your AOT project enables `<TreatWarningsAsErrors>true</TreatWarningsAsErrors>`, suppress those upstream warnings in your `.csproj`:
+
+```xml
+<PropertyGroup>
+    <NoWarn>\$(NoWarn);IL2104;IL3053;IL2026</NoWarn>
+</PropertyGroup>
+```
+
+---
+
+## License
+
+**WJb v2** is commercial, proprietary software. Any installation, development, evaluation, or production use requires a valid paid **Commercial License** (**Solo License** or **Organization License**) from Oleksandr Viktor (UkrGuru).
+
+- **Solo License:** Perpetual license for one individual developer across personal, commercial, and client projects.
+- **Organization License:** Perpetual license for unlimited developers within a single company, including full access to the private source code and test suite.
+
+Obtain a license at [wjb.pro](https://wjb.pro) or [ukrguru.com](https://ukrguru.com). See the included `LICENSE` file for full terms.
