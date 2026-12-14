@@ -15,7 +15,6 @@
 //   dotnet publish -c Release -r win-x64 -p:PublishAot=true
 //   .\bin\Release\net11.0\win-x64\publish\05.CryptoProbe.Aot.exe --mode burst --ticks 2000000 --burst 50000 --interval 50
 
-using Microsoft.Extensions.Options;
 using System.Buffers.Text;
 using System.Diagnostics;
 using System.Globalization;

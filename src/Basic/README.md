@@ -1,6 +1,6 @@
 # WJb v2 — Basic Examples (`src/Basic`)
 
-This directory contains four foundational samples demonstrating the core API, Native AOT compatibility, SQL Server clustering, and raw throughput of **WJb v2** on **.NET 11 (C# 15)**.
+This directory contains five foundational samples demonstrating the core API, Native AOT compatibility, SQL Server clustering, raw throughput, and real-world streaming pipelines of **WJb v2** on **.NET 11 (C# 15)**.
 
 > **Note:** Configure your local `./packages` feed via `nuget.config` (see the [root README](../../README.md)) before building or running these projects.
 
@@ -34,3 +34,11 @@ Measures in-memory throughput and GC allocations across 1,000,000 messages (batc
 * Reaches ~2.25M jobs/sec under JIT and ~4.2M jobs/sec under Native AOT at ~0.55 B/op.
 
 Publish & Run: `dotnet publish src/Basic/04.Benchmarks -c Release -r win-x64 -p:PublishAot=true -o ./publish/bench`
+
+## 5. `05.CryptoProbe.Aot`
+Demonstrates a high-throughput Native AOT crypto market pipeline with three workload modes:
+* **`burst`**: Ingests synthetic liquidation cascades via `EnqueueBatchAsync<Tick>` and tracks end-to-end latency (`p50` through `p99.9`).
+* **`scanner`**: Computes multi-timeframe technical indicators (EMA and RSI across 5 timeframes) for hundreds of symbols on every tick.
+* **`live`**: Streams real-time `@aggTrade` data over Binance WebSockets and parses raw UTF-8 JSON payloads inside background jobs with `Utf8JsonReader` and `Utf8Parser`.
+
+Publish & Run: `dotnet publish src/Basic/05.CryptoProbe.Aot -c Release -r win-x64 -p:PublishAot=true -o ./publish/cryptoprobe`
