@@ -20,5 +20,6 @@
         <Project Path="src/Basic/03.SqlServer.Cluster/03.SqlServer.Cluster.csproj" />
         <Project Path="src/Basic/04.Benchmarks/04.Benchmarks.csproj" />
         <Project Path="src/Basic/05.CryptoProbe.Aot/05.CryptoProbe.Aot.csproj" />
+        <Project Path="src/Basic/06.Observability.Counters/06.Observability.Counters.csproj" />
     </Folder>
 </Solution>

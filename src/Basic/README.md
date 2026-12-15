@@ -1,6 +1,6 @@
 # WJb v2 — Basic Examples (`src/Basic`)
 
-This directory contains five foundational samples demonstrating the core API, Native AOT compatibility, SQL Server clustering, raw throughput, and real-world streaming pipelines of **WJb v2** on **.NET 11 (C# 15)**.
+This directory contains six foundational samples demonstrating the core API, Native AOT compatibility, SQL Server clustering, raw throughput, real-world streaming pipelines, and built-in observability of **WJb v2** on **.NET 11 (C# 15)**.
 
 > **Note:** Configure your local `./packages` feed via `nuget.config` (see the [root README](../../README.md)) before building or running these projects.
 
@@ -42,3 +42,10 @@ Demonstrates a high-throughput Native AOT crypto market pipeline with three work
 * **`live`**: Streams real-time `@aggTrade` data over Binance WebSockets and parses raw UTF-8 JSON payloads inside background jobs with `Utf8JsonReader` and `Utf8Parser`.
 
 Publish & Run: `dotnet publish src/Basic/05.CryptoProbe.Aot -c Release -r win-x64 -p:PublishAot=true -o ./publish/cryptoprobe`
+
+## 6. `06.Observability.Counters`
+Demonstrates built-in `System.Diagnostics.Metrics` (`Meter: "WJb"`) and compile-time intercepted `Map<TPayload, TProgress>`:
+* Tracks per-job execution progress (`25% -> 100%`) via opt-in `IProgress<int>` without impacting fast-path workers.
+* Exposes live `wjb.jobs.enqueued`, `wjb.jobs.completed`, `wjb.jobs.failed`, `wjb.jobs.active`, and `wjb.jobs.duration` counters for `dotnet-counters` and OpenTelemetry.
+
+Run: `dotnet run --project src/Basic/06.Observability.Counters -c Release`
