@@ -10,7 +10,7 @@ To provide a fair, reproducible comparison, we isolated three standalone .NET 11
 
 - **OS:** Windows 11 (10.0.26300.10253), High Performance power plan
 - **SDK & Runtime:** .NET SDK `11.0.101`, .NET `11.0.1` (X64 RyuJIT AVX2)
-- **Benchmark Runner:** `BenchmarkDotNet v0.14.0` (`[MemoryDiagnoser]`, 15–30 iterations)
+- **Benchmark Runner:** `BenchmarkDotNet v0.16.0-preview.2` (`[MemoryDiagnoser]`, 15–30 iterations)
 - **Packages:** `WJb 2.0.0`, `Quartz 4.10.0`, `Hangfire.Core 1.8.25` + `Hangfire.MemoryStorage 1.8.1.2`
 
 ## 1. Engine Throughput & Allocations (JIT vs. JIT, 10,000 Jobs)
@@ -63,6 +63,10 @@ To include OS process creation and .NET runtime initialization, each binary was 
    During compilation, `WJb.Generators` intercepts `wjb.Map<TPayload>(...)` calls and emits strongly typed dispatchers—eliminating assembly scanning, `Expression.Compile()`, and `MethodInfo.Invoke()`.
 3. **Architecture Scope Note (In-Memory vs. Durable)**
    All benchmarks above measure pure in-memory engine dispatch (`JobDeliveryMode.InMemory`, `RAMJobStore`, `MemoryStorage`). Note that Hangfire's `MemoryStorage` still serializes expression arguments via JSON internally, which explains its `942.19 MB` allocation across 10,000 jobs. When persistence is required, **WJb v2** switches to `JobDeliveryMode.Hybrid` or `JobDeliveryMode.Durable` with **`WJb.SqlServer` (`UseSqlServer(...)`)**, using source-generated UTF-8 JSON serializers and distributed fencing-token leases without runtime reflection or external brokers.
+
+## Reproducing the Benchmarks
+
+Run all commands below from the `src/` directory:
 
 ## Reproducing the Benchmarks
 
