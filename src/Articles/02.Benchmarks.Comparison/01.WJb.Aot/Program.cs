@@ -1,56 +1,129 @@
-﻿//dotnet publish -c Release -r win-x64 -o ./publish
-//./publish/01.WJb.Aot.exe
-
-using System.Diagnostics;
+﻿using System.Diagnostics;
+using System.Threading.Channels;
 using WJb;
 
-const int JobCount = 10_000;
-var batch = new WorkItemStruct[JobCount];
-for (int i = 0; i < JobCount; i++)
-    batch[i] = new WorkItemStruct(i, i * 2);
+#if !NATIVE_AOT
+using BenchmarkDotNet.Attributes;
+using BenchmarkDotNet.Running;
+#endif
 
-var coldSw = Stopwatch.StartNew();
-var firstDone = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-int completed = 0;
-
-await using var host = WJbHost.Create(wjb =>
+// Mode 1: External cold-start & peak RAM probe (Start -> 1st Job -> Exit)
+if (args.Contains("--cold"))
 {
-    wjb.Configure(opt => opt.DefaultChannelCapacity = 32_768);
-    wjb.Map<WorkItemStruct>((WorkItemStruct item, CancellationToken _) =>
+    var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    await using var host = WJbHost.Create(wjb =>
     {
-        if (Interlocked.Increment(ref completed) == 1)
-            firstDone.TrySetResult();
+        wjb.Map<WorkItemStruct>((WorkItemStruct _, CancellationToken _) =>
+        {
+            done.TrySetResult();
+            return ValueTask.CompletedTask;
+        }, JobDeliveryMode.InMemory);
+    });
 
-        return ValueTask.CompletedTask;
-    }, JobDeliveryMode.InMemory);
-});
+    await host.StartAsync();
+    await host.EnqueueAsync(new WorkItemStruct(1, 42));
+    await done.Task;
 
-await host.StartAsync();
-await host.EnqueueAsync(new WorkItemStruct(0, 0));
-await firstDone.Task;
-coldSw.Stop();
+    double peakRamMb = Process.GetCurrentProcess().PeakWorkingSet64 / 1024.0 / 1024.0;
+    Console.WriteLine($"Peak RAM: {peakRamMb:F2} MB");
+    return;
+}
 
-double coldStartMs = coldSw.Elapsed.TotalMilliseconds;
+#if !NATIVE_AOT
+// Mode 2: BenchmarkDotNet throughput & allocations (JIT)
+BenchmarkRunner.Run<WJbBenchmarks>();
 
-// Reset counter and measure pure throughput on 10,000 jobs
-Volatile.Write(ref completed, 0);
-long allocBefore = GC.GetTotalAllocatedBytes(precise: true);
-var runSw = Stopwatch.StartNew();
+[MemoryDiagnoser]
+[MinIterationCount(15), MaxIterationCount(30)]
+public class WJbBenchmarks
+{
+    private const int N = 10_000;
+    private static int _done;
+    private static TaskCompletionSource _all = new();
 
-await host.EnqueueBatchAsync<WorkItemStruct>(batch);
-while (Volatile.Read(ref completed) < JobCount)
-    await Task.Yield();
+    private IWJbHost _host = default!;
+    private Channel<WorkItemStruct> _channel = default!;
+    private Task _channelConsumer = default!;
 
-runSw.Stop();
-long allocAfter = GC.GetTotalAllocatedBytes(precise: true);
+    private static void Hit()
+    {
+        if (Interlocked.Increment(ref _done) == N)
+            _all.TrySetResult();
+    }
 
-double jobsPerSec = JobCount / runSw.Elapsed.TotalSeconds;
-double bytesPerOp = (double)(allocAfter - allocBefore) / JobCount;
-double ramMb = Process.GetCurrentProcess().WorkingSet64 / 1024.0 / 1024.0;
+    [GlobalSetup]
+    public async Task Setup()
+    {
+        // 1. Raw System.Threading.Channels baseline
+        _channel = Channel.CreateBounded<WorkItemStruct>(new BoundedChannelOptions(32_768)
+        {
+            SingleReader = true,
+            SingleWriter = false
+        });
+        _channelConsumer = Task.Run(async () =>
+        {
+            await foreach (var _ in _channel.Reader.ReadAllAsync())
+                Hit();
+        });
 
-Console.WriteLine($"[WJb v2] Cold Start + 1st Job : {coldStartMs:F2} ms");
-Console.WriteLine($"[WJb v2] 10,000 Jobs Time      : {runSw.Elapsed.TotalMilliseconds:F2} ms ({jobsPerSec:N0} jobs/sec)");
-Console.WriteLine($"[WJb v2] Allocated / Job       : {bytesPerOp:F2} B/op");
-Console.WriteLine($"[WJb v2] Peak RAM (WorkingSet) : {ramMb:F2} MB");
+        // 2. WJb v2 Host
+        _host = WJbHost.Create(wjb =>
+        {
+            wjb.Configure(o => o.DefaultChannelCapacity = 32_768);
+            wjb.Map<WorkItemStruct>((WorkItemStruct _, CancellationToken _) =>
+            {
+                Hit();
+                return ValueTask.CompletedTask;
+            }, JobDeliveryMode.InMemory);
+        });
+        await _host.StartAsync();
+    }
+
+    [IterationSetup]
+    public void Reset()
+    {
+        _done = 0;
+        _all = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    }
+
+    [Benchmark(Baseline = true, Description = "Channel<T> (Raw Baseline, 10K)")]
+    public async Task RawChannel_OneByOne()
+    {
+        for (int i = 0; i < N; i++)
+            await _channel.Writer.WriteAsync(new WorkItemStruct(i, i * 2));
+
+        await _all.Task;
+    }
+
+    [Benchmark(Description = "WJb v2 (OneByOne EnqueueAsync, 10K)")]
+    public async Task WJb_OneByOne()
+    {
+        for (int i = 0; i < N; i++)
+            await _host.EnqueueAsync(new WorkItemStruct(i, i * 2));
+
+        await _all.Task;
+    }
+
+    [Benchmark(Description = "WJb v2 (Batch EnqueueBatchAsync, 10K)")]
+    public async Task WJb_Batch()
+    {
+        var batch = new WorkItemStruct[N];
+        for (int i = 0; i < N; i++)
+            batch[i] = new WorkItemStruct(i, i * 2);
+
+        await _host.EnqueueBatchAsync<WorkItemStruct>(batch);
+        await _all.Task;
+    }
+
+    [GlobalCleanup]
+    public async Task Cleanup()
+    {
+        _channel.Writer.Complete();
+        await _channelConsumer;
+        await _host.DisposeAsync();
+    }
+}
+#endif
 
 public readonly record struct WorkItemStruct(long Id, int Value);

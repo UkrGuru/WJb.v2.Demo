@@ -1,58 +1,80 @@
-﻿// dotnet run -c Release
-
-using System.Diagnostics;
+﻿using System.Diagnostics;
+using BenchmarkDotNet.Attributes;
+using BenchmarkDotNet.Running;
 using Quartz;
 using Quartz.Impl;
 
-const int JobCount = 10_000;
-
-var coldSw = Stopwatch.StartNew();
-var scheduler = await new StdSchedulerFactory().GetScheduler();
-await scheduler.Start();
-
-var firstJob = JobBuilder.Create<QuartzWorkJob>().UsingJobData("id", 0L).Build();
-await scheduler.ScheduleJob(firstJob, TriggerBuilder.Create().StartNow().Build());
-
-while (Volatile.Read(ref QuartzWorkJob.Completed) == 0)
-    await Task.Yield();
-
-coldSw.Stop();
-double coldStartMs = coldSw.Elapsed.TotalMilliseconds;
-
-// Замер 10 000 задач
-Volatile.Write(ref QuartzWorkJob.Completed, 0);
-long allocBefore = GC.GetTotalAllocatedBytes(precise: true);
-var runSw = Stopwatch.StartNew();
-
-for (int i = 0; i < JobCount; i++)
+if (args.Contains("--cold"))
 {
-    var job = JobBuilder.Create<QuartzWorkJob>().UsingJobData("id", (long)i).Build();
+    QuartzWorkJob.TargetCount = 1;
+    QuartzWorkJob.Reset();
+
+    var scheduler = await new StdSchedulerFactory().GetScheduler();
+    await scheduler.Start();
+
+    var job = JobBuilder.Create<QuartzWorkJob>().UsingJobData("id", 1L).Build();
     await scheduler.ScheduleJob(job, TriggerBuilder.Create().StartNow().Build());
+    await QuartzWorkJob.AllDone.Task;
+
+    double peakRamMb = Process.GetCurrentProcess().PeakWorkingSet64 / 1024.0 / 1024.0;
+    Console.WriteLine($"Peak RAM: {peakRamMb:F2} MB");
+    await scheduler.Shutdown();
+    return;
 }
 
-while (Volatile.Read(ref QuartzWorkJob.Completed) < JobCount)
-    await Task.Yield();
+BenchmarkRunner.Run<QuartzBenchmarks>();
 
-runSw.Stop();
-long allocAfter = GC.GetTotalAllocatedBytes(precise: true);
+[MemoryDiagnoser]
+[MinIterationCount(15), MaxIterationCount(30)]
+public class QuartzBenchmarks
+{
+    private const int N = 10_000;
+    private IScheduler _scheduler = default!;
 
-double jobsPerSec = JobCount / runSw.Elapsed.TotalSeconds;
-double bytesPerOp = (double)(allocAfter - allocBefore) / JobCount;
-double ramMb = Process.GetCurrentProcess().WorkingSet64 / 1024.0 / 1024.0;
+    [GlobalSetup]
+    public async Task Setup()
+    {
+        QuartzWorkJob.TargetCount = N;
+        _scheduler = await new StdSchedulerFactory().GetScheduler();
+        await _scheduler.Start();
+    }
 
-Console.WriteLine($"[Quartz.NET] Cold Start + 1st Job : {coldStartMs:F2} ms");
-Console.WriteLine($"[Quartz.NET] 10,000 Jobs Time      : {runSw.Elapsed.TotalMilliseconds:F2} ms ({jobsPerSec:N0} jobs/sec)");
-Console.WriteLine($"[Quartz.NET] Allocated / Job       : {bytesPerOp:F2} B/op");
-Console.WriteLine($"[Quartz.NET] Peak RAM (WorkingSet) : {ramMb:F2} MB");
+    [IterationSetup]
+    public void Reset() => QuartzWorkJob.Reset();
 
-await scheduler.Shutdown();
+    [Benchmark(Description = "Quartz.NET (RAMJobStore, 10K)")]
+    public async Task Quartz_OneByOne()
+    {
+        for (int i = 0; i < N; i++)
+        {
+            var job = JobBuilder.Create<QuartzWorkJob>().UsingJobData("id", (long)i).Build();
+            await _scheduler.ScheduleJob(job, TriggerBuilder.Create().StartNow().Build());
+        }
+
+        await QuartzWorkJob.AllDone.Task;
+    }
+
+    [GlobalCleanup]
+    public Task Cleanup() => _scheduler.Shutdown();
+}
 
 public sealed class QuartzWorkJob : IJob
 {
-    public static int Completed;
+    public static int TargetCount;
+    private static int _done;
+    public static TaskCompletionSource AllDone = new();
+
+    public static void Reset()
+    {
+        _done = 0;
+        AllDone = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    }
+
     public Task Execute(IJobExecutionContext context)
     {
-        Interlocked.Increment(ref Completed);
+        if (Interlocked.Increment(ref _done) == TargetCount)
+            AllDone.TrySetResult();
+
         return Task.CompletedTask;
     }
 }

@@ -1,61 +1,80 @@
-﻿// dotnet run -c Release
-
-using System.Diagnostics;
+﻿using System.Diagnostics;
+using BenchmarkDotNet.Attributes;
+using BenchmarkDotNet.Running;
 using Hangfire;
 using Hangfire.MemoryStorage;
 
-const int JobCount = 10_000;
-
-var coldSw = Stopwatch.StartNew();
-GlobalConfiguration.Configuration.UseMemoryStorage();
-
-using var server = new BackgroundJobServer(new BackgroundJobServerOptions
+if (args.Contains("--cold"))
 {
-    SchedulePollingInterval = TimeSpan.FromMilliseconds(1),
-    WorkerCount = Environment.ProcessorCount
-});
+    HangfireWorkService.TargetCount = 1;
+    HangfireWorkService.Reset();
 
-var client = new BackgroundJobClient();
-client.Enqueue<HangfireWorkService>(x => x.Process(0, 0));
+    GlobalConfiguration.Configuration.UseMemoryStorage();
+    using var server = new BackgroundJobServer();
+    var client = new BackgroundJobClient();
 
-while (Volatile.Read(ref HangfireWorkService.Completed) == 0)
-    await Task.Yield();
+    client.Enqueue<HangfireWorkService>(x => x.Process(1, 42));
+    await HangfireWorkService.AllDone.Task;
 
-coldSw.Stop();
-double coldStartMs = coldSw.Elapsed.TotalMilliseconds;
-
-// Замер 10 000 задач
-Volatile.Write(ref HangfireWorkService.Completed, 0);
-long allocBefore = GC.GetTotalAllocatedBytes(precise: true);
-var runSw = Stopwatch.StartNew();
-
-for (int i = 0; i < JobCount; i++)
-{
-    long id = i;
-    int val = i * 2;
-    client.Enqueue<HangfireWorkService>(x => x.Process(id, val));
+    double peakRamMb = Process.GetCurrentProcess().PeakWorkingSet64 / 1024.0 / 1024.0;
+    Console.WriteLine($"Peak RAM: {peakRamMb:F2} MB");
+    return;
 }
 
-while (Volatile.Read(ref HangfireWorkService.Completed) < JobCount)
-    await Task.Yield();
+BenchmarkRunner.Run<HangfireBenchmarks>();
 
-runSw.Stop();
-long allocAfter = GC.GetTotalAllocatedBytes(precise: true);
+[MemoryDiagnoser]
+[MinIterationCount(15), MaxIterationCount(30)]
+public class HangfireBenchmarks
+{
+    private const int N = 10_000;
+    private BackgroundJobServer _server = default!;
+    private BackgroundJobClient _client = default!;
 
-double jobsPerSec = JobCount / runSw.Elapsed.TotalSeconds;
-double bytesPerOp = (double)(allocAfter - allocBefore) / JobCount;
-double ramMb = Process.GetCurrentProcess().WorkingSet64 / 1024.0 / 1024.0;
+    [GlobalSetup]
+    public void Setup()
+    {
+        HangfireWorkService.TargetCount = N;
+        GlobalConfiguration.Configuration.UseMemoryStorage();
+        _server = new BackgroundJobServer();
+        _client = new BackgroundJobClient();
+    }
 
-Console.WriteLine($"[Hangfire] Cold Start + 1st Job : {coldStartMs:F2} ms");
-Console.WriteLine($"[Hangfire] 10,000 Jobs Time      : {runSw.Elapsed.TotalMilliseconds:F2} ms ({jobsPerSec:N0} jobs/sec)");
-Console.WriteLine($"[Hangfire] Allocated / Job       : {bytesPerOp:F2} B/op");
-Console.WriteLine($"[Hangfire] Peak RAM (WorkingSet) : {ramMb:F2} MB");
+    [IterationSetup]
+    public void Reset() => HangfireWorkService.Reset();
+
+    [Benchmark(Description = "Hangfire (MemoryStorage, 10K)")]
+    public async Task Hangfire_OneByOne()
+    {
+        for (int i = 0; i < N; i++)
+        {
+            long id = i;
+            int val = i * 2;
+            _client.Enqueue<HangfireWorkService>(x => x.Process(id, val));
+        }
+
+        await HangfireWorkService.AllDone.Task;
+    }
+
+    [GlobalCleanup]
+    public void Cleanup() => _server.Dispose();
+}
 
 public sealed class HangfireWorkService
 {
-    public static int Completed;
+    public static int TargetCount;
+    private static int _done;
+    public static TaskCompletionSource AllDone = new();
+
+    public static void Reset()
+    {
+        _done = 0;
+        AllDone = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    }
+
     public void Process(long id, int value)
     {
-        Interlocked.Increment(ref Completed);
+        if (Interlocked.Increment(ref _done) == TargetCount)
+            AllDone.TrySetResult();
     }
 }
