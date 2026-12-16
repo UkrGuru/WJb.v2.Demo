@@ -1,0 +1,6 @@
+<Solution>
+	
+        <Project Path="01.WJb.Aot/01.WJb.Aot.csproj" />
+        <Project Path="02.Quartz.Jit/02.Quartz.Jit.csproj" />
+        <Project Path="03.Hangfire.Jit/03.Hangfire.Jit.csproj" />
+</Solution>

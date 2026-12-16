@@ -13,6 +13,7 @@
     </Folder>
     <Folder Name="/Articles/">
         <Project Path="src/Articles/01.Interceptors.Aot/01.Interceptors.Aot.csproj" />
+        <Project Path="src/Articles/02.Benchmarks.Comparison/02.Benchmarks.Comparison.csproj" />
     </Folder>
     <Folder Name="/Basic/">
         <Project Path="src/Basic/01.QuickStart.Console/01.QuickStart.Console.csproj" />
