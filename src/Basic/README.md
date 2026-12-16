@@ -49,3 +49,10 @@ Demonstrates built-in `System.Diagnostics.Metrics` (`Meter: "WJb"`) and compile-
 * Exposes live `wjb.jobs.enqueued`, `wjb.jobs.completed`, `wjb.jobs.failed`, `wjb.jobs.active`, and `wjb.jobs.duration` counters for `dotnet-counters` and OpenTelemetry.
 
 Run: `dotnet run --project src/Basic/06.Observability.Counters -c Release`
+
+## 7. `07.Dashboard.Aot`
+Demonstrates the lightweight Native AOT dashboard (`WJb.UI`) mounted on an ASP.NET Core `WebApplication.CreateSlimBuilder` host (`<PublishAot>true</PublishAot>`):
+* Serves an embedded zero-dependency HTML UI (`GET /wjb`) with 2-second auto-refresh and zero Blazor Server state.
+* Exposes a reflection-free UTF-8 JSON status endpoint (`GET /wjb/api/status`) and manual job triggering (`POST /wjb/api/jobs/{id}/trigger`).
+
+Publish & Run: `dotnet publish src/Basic/07.Dashboard.Aot -c Release -r win-x64 -o ./publish/dashboard`
