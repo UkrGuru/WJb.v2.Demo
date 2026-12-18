@@ -1,8 +1,8 @@
 # WJb.SqlServer
 
-Distributed, crash-safe **SQL Server** storage provider for **WJb v2** on **.NET 11 (C# 15)**.
+Distributed, crash-safe **SQL Server** storage provider for **WJb v2** on **.NET 10+ (LTS & .NET 11)**.
 
-Designed for multi-instance cluster deployments with monotonic **Fencing Tokens**, lock-free queue claiming (`UPDLOCK, READPAST, ROWLOCK`), batch write-behind ingestion, and zero runtime reflection.
+Designed for multi-instance cluster deployments with monotonic **Fencing Tokens**, lock-free queue claiming (`UPDLOCK, READPAST, ROWLOCK`), automatic payload lease heartbeats, persistent Dead-Letter Queue (DLQ), batch write-behind ingestion, and zero runtime reflection.
 
 ---
 
@@ -33,7 +33,7 @@ await using var host = WJbHost.Create(builder =>
         async (OrderCreated order, CancellationToken ct) =>
         {
             Console.WriteLine(\$"Processing order #{order.OrderId} for {order.Amount:C}");
-            return ActionResult.Success();
+            await Task.CompletedTask;
         },
         JobDeliveryMode.Durable);
 
@@ -57,7 +57,7 @@ await host.StopAsync();
 
 ## Configuration Options
 
-Use the overload `UseSqlServer(Action<SqlServerStorageOptions>)` to customize table names, lease timeouts, node identity, and payload retention:
+Use the overload `UseSqlServer(Action<SqlServerStorageOptions>)` to customize table names, lease timeouts, node identity, max delivery attempts, and payload retention:
 
 ```csharp
 builder.UseSqlServer(options =>
@@ -69,6 +69,7 @@ builder.UseSqlServer(options =>
     options.AutoCreateSchema = true;
     options.RetainCompletedPayloads = false; // false = DELETE on ack; true = mark Status = 2
     options.LeaseDuration = TimeSpan.FromSeconds(30);
+    options.MaxDeliveryAttempts = 5;
     options.NodeId = \$"{Environment.MachineName}:worker-1";
 });
 ```
@@ -84,15 +85,19 @@ builder.UseSqlServer(options =>
    * When a node finishes executing a job, `CompleteLeaseAsync` commits the updated state **only if `[FencingToken] = @FencingToken`**. If a node stalls past `LeaseDuration` and another node steals the lease, the stale node's commit is silently rejected.
 3. **High-Throughput Queue Dequeue (`UPDLOCK, READPAST, ROWLOCK`):**
    * Worker nodes claim pending payloads in batches (`DequeuePayloadBatchAsync`) without blocking each other on locked rows, automatically reclaiming expired leases (`[Status] = 1 AND [LockedUntilTicks] <= @NowTicks`) if a worker crashes mid-flight.
+4. **Automatic Payload Lease Heartbeat & Dead-Letter Queue (DLQ):**
+   * In-flight `Durable` payloads automatically renew their `LockedUntilTicks` lease in the background so long-running jobs are never stolen by peer nodes.
+   * Payloads exceeding `MaxDeliveryAttempts` move atomically into the Dead-Letter Queue (`*_DeadLetters`) where they can be inspected, requeued with optional staggered delays, or purged via `host.Admin` or `WJb.UI`.
 
 ---
 
 ## Database Schema
 
-When `AutoCreateSchema` is `true` (default), `WJb.SqlServer` creates two tables with covering polling indexes:
+When `AutoCreateSchema` is `true` (default), `WJb.SqlServer` creates three tables with covering polling indexes:
 
 * **`[dbo].[WJb_JobStates]`** — Stores scheduled job metadata (`JobKey`, `Status`, `NextRunTicks`, `LastRunTicks`, `FailureCount`, `FencingToken`, `LockedBy`, `LockedUntilTicks`, `RowVersion`).
-* **`[dbo].[WJb_PayloadQueue]`** — Stores serialized UTF-8 payloads (`SequenceId`, `JobKey`, `PartitionId`, `Status`, `PayloadUtf8`, `EnqueuedUtcTicks`, `LockedBy`, `LockedUntilTicks`).
+* **`[dbo].[WJb_PayloadQueue]`** — Stores serialized UTF-8 payloads (`SequenceId`, `JobKey`, `PartitionId`, `Status`, `DeliveryCount`, `PayloadUtf8`, `EnqueuedUtcTicks`, `LockedBy`, `LockedUntilTicks`).
+* **`[dbo].[WJb_PayloadQueue_DeadLetters]`** — Stores failed payloads (`SequenceId`, `JobKey`, `PayloadUtf8`, `ErrorMessage`, `AttemptCount`, `FailedUtcTicks`) for admin triage, staggered requeue, or purge.
 
 ---
 
