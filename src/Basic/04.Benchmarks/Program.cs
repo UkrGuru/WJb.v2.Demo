@@ -1,4 +1,4 @@
-﻿// dotnet publish src\Basic\04.Benchmarks -c Release -r win-x64 -p:PublishAot=true -o .\publish\bench
+﻿//dotnet publish src\Basic\04.Benchmarks -c Release -r win-x64 -p:PublishAot = true - o.\publish\bench
 // .\publish\bench\04.Benchmarks.exe
 
 using System.Diagnostics;

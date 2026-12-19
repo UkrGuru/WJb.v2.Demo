@@ -2,7 +2,7 @@
 using WJb;
 using WJb.UI;
 
-public readonly record struct OrderWebhookJob(int OrderId, string Customer);
+public readonly record struct OrderWebhookJob(int OrderId, string Customer, bool SimulateFailure = false);
 
 internal static class Program
 {
@@ -17,7 +17,9 @@ internal static class Program
 
         await using var wjbHost = WJbHost.Create(wjb =>
         {
-            // 1. Recurring scheduled job (can be manually triggered from the dashboard UI)
+            // wjb.UseMemoryStorage();
+
+            // 1. Recurring scheduled job (supports Pause / Resume / Trigger from Admin UI)
             wjb.Schedule(async (CancellationToken ct) =>
             {
                 await Task.Delay(40, ct);
@@ -25,17 +27,21 @@ internal static class Program
             })
             .EverySeconds(5);
 
-            // 2. Payload-mapped job processed in background
+            // 2. Payload-mapped job with retry & Dead-Letter Queue (DLQ) support
             wjb.Map<OrderWebhookJob>(async (OrderWebhookJob job, CancellationToken ct) =>
             {
                 await Task.Delay(25, ct);
+
+                if (job.SimulateFailure)
+                    return ActionResult.Failure($"Webhook endpoint returned 503 for Order #{job.OrderId}", "HTTP_503");
+
                 return ActionResult.Success();
             });
         });
 
         await wjbHost.StartAsync();
 
-        // Mount lightweight Native AOT dashboard UI + JSON status endpoints
+        // Mount Native AOT Admin Dashboard UI + JSON Admin API endpoints
         app.MapWJbDashboard(wjbHost, "/wjb");
         app.MapGet("/", static context =>
         {
@@ -43,16 +49,22 @@ internal static class Program
             return Task.CompletedTask;
         });
 
-        // Enqueue initial background payloads so dashboard metrics are populated immediately
+        // Enqueue successful payloads + 2 failing payloads to populate Live Metrics & DLQ immediately
         for (var i = 1001; i <= 1015; i++)
         {
             await wjbHost.EnqueueAsync(new OrderWebhookJob(i, $"Customer-{i}"));
         }
 
+        await wjbHost.EnqueueAsync(new OrderWebhookJob(9001, "VIP-Client-A", SimulateFailure: true));
+        await wjbHost.EnqueueAsync(new OrderWebhookJob(9002, "VIP-Client-B", SimulateFailure: true));
+
         var bootMs = Stopwatch.GetElapsedTime(startTs).TotalMilliseconds;
-        Console.WriteLine($"=== WJb v2 Native AOT Dashboard Demo (booted in {bootMs:F2} ms) ===");
-        Console.WriteLine("Dashboard UI : http://127.0.0");
-        Console.WriteLine("JSON Status  : http://127.0.0");
+        var baseUrl = "http://127.0.0.1" + ":5080";
+
+        Console.WriteLine($"=== WJb v2 Native AOT Admin Dashboard Demo (booted in {bootMs:F2} ms) ===");
+        Console.WriteLine($"Admin Dashboard : {baseUrl}/wjb");
+        Console.WriteLine($"JSON Status     : {baseUrl}/wjb/api/status");
+        Console.WriteLine($"DLQ Failed API  : {baseUrl}/wjb/api/admin/failed");
         Console.WriteLine("Press Ctrl+C to stop...");
 
         await app.RunAsync();
