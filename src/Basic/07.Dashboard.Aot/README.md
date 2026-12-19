@@ -15,7 +15,7 @@ dotnet publish -c Release -r win-x64 -o ./publish/dashboard
 ./publish/dashboard/07.Dashboard.Aot.exe
 ```
 
-Open **`http://127.0.0`** in your browser to inspect live counters, pause/resume jobs, trigger scheduled tasks on demand, and manage the Dead-Letter Queue (DLQ).
+Open **`http://127.0.0.1:5080/wjb`** in your browser to inspect live counters, pause/resume jobs, trigger scheduled tasks on demand, and manage the Dead-Letter Queue (DLQ).
 
 ## Features Demonstrated
 
@@ -32,11 +32,15 @@ Open **`http://127.0.0`** in your browser to inspect live counters, pause/resume
 
 * **`GET /wjb`** — Self-contained dark-mode Admin HTML dashboard.
 * **`GET /wjb/api/status`** — Pure `Utf8JsonWriter` host & per-job stats snapshot.
-* **`GET /wjb/api/failed`** — Inspect Dead-Letter Queue items (`jobId`, `limit`).
+* **`GET /wjb/api/admin/stats`** — Standalone per-job admin metrics & disabled state.
+* **`GET /wjb/api/admin/failed`** — Inspect Dead-Letter Queue items (`jobId`, `limit`).
 * **`POST /wjb/api/jobs/{id}/trigger`** — Manually enqueue a scheduled job.
 * **`POST /wjb/api/jobs/{id}/pause` & `/resume`** — Toggle job execution state.
-* **`POST /wjb/api/failed/requeue` & `/purge`** — Batch-requeue or purge DLQ records.
+* **`POST /wjb/api/admin/failed/requeue` & `/purge`** — Batch-requeue or purge DLQ records.
 
 ## Sample Output
 
-![WJb v2 Native AOT Admin Dashboard](../../../assets/basic-07-01.jpg)
+![Native AOT Console Startup](../../../assets/basic-07-01.jpg)
+![WJb v2 Admin Dashboard & DLQ Table](../../../assets/basic-07-02.jpg)
+![JSON Telemetry Snapshot (/wjb/api/status)](../../../assets/basic-07-03.jpg)
+![Dead-Letter Queue JSON API (/wjb/api/admin/failed)](../../../assets/basic-07-04.jpg)
