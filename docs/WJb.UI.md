@@ -2,7 +2,7 @@
 
 **Lightweight, 100% Native AOT-compatible Minimal API admin dashboard, DLQ inspector, and JSON telemetry endpoints for WJb v2.**
 
-Built for **.NET 10+ (LTS & .NET 11)** without Blazor Server state, SignalR circuits, or runtime reflection. Exposes live queue metrics, per-job pause/resume controls, Dead-Letter Queue (DLQ) recovery tools, and manual job triggering over pure UTF-8 JSON and an embedded HTML UI.
+Built for **.NET 10+** without Blazor Server state, SignalR circuits, or runtime reflection. Exposes live queue metrics, per-job pause/resume controls, Dead-Letter Queue (DLQ) recovery tools, and manual job triggering over pure UTF-8 JSON and an embedded HTML UI.
 
 ## Features
 
@@ -58,7 +58,7 @@ app.MapWJbDashboard(wjbHost, "/wjb")
 
 | Method | Route | Description |
 | :--- | :--- | :--- |
-| `GET` | `{prefix}/` | Serves the embedded zero-dependency HTML Admin Dashboard |
+| `GET` | `{prefix}` | Serves the embedded zero-dependency HTML Admin Dashboard |
 | `GET` | `{prefix}/api/status` | Returns combined `WJbHostSnapshot` + queue/DLQ totals and per-job status JSON |
 | `GET` | `{prefix}/api/admin/stats` | Returns per-job `JobStats[]` (`jobId`, `name`, `pendingCount`, `failedCount`, `consecutiveFailures`, `isDisabled`) |
 | `POST` | `{prefix}/api/jobs/{id}/trigger` | Enqueues the scheduled job matching `{id}` (`202 Accepted`, `404 Not Found`, or `400 Bad Request` for payload-mapped jobs) |

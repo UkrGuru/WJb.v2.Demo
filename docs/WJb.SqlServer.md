@@ -1,6 +1,6 @@
 # WJb.SqlServer
 
-Distributed, crash-safe **SQL Server** storage provider for **WJb v2** on **.NET 10+ (LTS & .NET 11)**.
+Distributed, crash-safe **SQL Server** storage provider for **WJb v2** on **.NET 10+**.
 
 Designed for multi-instance cluster deployments with monotonic **Fencing Tokens**, lock-free queue claiming (`UPDLOCK, READPAST, ROWLOCK`), automatic payload lease heartbeats, persistent Dead-Letter Queue (DLQ), batch write-behind ingestion, and zero runtime reflection.
 

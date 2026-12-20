@@ -1,6 +1,6 @@
 # WJb v2
 
-**WJb v2** is a **NativeAOT-first**, **zero-dependency** background job scheduler and high-throughput message engine for **.NET 10+ (LTS & .NET 11)**.
+**WJb v2** is a **NativeAOT-first**, **zero-dependency** background job scheduler and high-throughput message engine for **.NET 10+**.
 
 Powered by Roslyn Source Generators and C# Interceptors — zero runtime reflection, zero assembly scanning, and flat Structure-of-Arrays (SoA) state management.
 
@@ -18,7 +18,7 @@ Powered by Roslyn Source Generators and C# Interceptors — zero runtime reflect
 | :--- | :--- | :--- |
 | **`WJb`** | Core runtime, scheduler, channels, and bundled Roslyn Source Generator | **None** (Pure .NET 10+ BCL) |
 | **`WJb.SqlServer`** | Durable SQL Server storage provider with atomic lease fencing tokens and batching | `WJb`, `Microsoft.Data.SqlClient` |
-| **`WJb.UI`** | Lightweight embedded monitoring dashboard & Native AOT JSON status endpoints | `WJb` |
+| **`WJb.UI`** | Lightweight embedded Admin Dashboard, live pause/resume/trigger controls, DLQ recovery & Native AOT JSON endpoints | `WJb` |
 
 ## Quick Start
 
@@ -202,7 +202,7 @@ Throughput : ~4,150,000 – 4,277,941 jobs/sec
 
 ## Quality & Roadmap
 
-* **Test Suite:** 208 passing xUnit v3 tests (182 core/UI tests + 26 SQL Server integration, concurrency, admin triage, lease heartbeat, and Native AOT packaging tests).
+* **Test Suite:** 209 passing xUnit v3 tests (183 core/UI tests + 26 SQL Server integration, concurrency, admin triage, lease heartbeat, and Native AOT packaging tests).
 
 ### Completed in v2.0.0
 - [x] Core Runtime (Scheduler, Dispatcher, RunQueue, WorkerPool, RetryScheduler)
@@ -225,7 +225,7 @@ Throughput : ~4,150,000 – 4,277,941 jobs/sec
 
 ## Release Notes — v2.0.0
 
-First major release of **WJb v2**, re-architected from the ground up for **.NET 10+ (LTS & .NET 11)** and **Native AOT**.
+First major release of **WJb v2**, re-architected from the ground up for **.NET 10+** and **Native AOT**.
 
 ### What's New
 - **Zero-Dependency Core (`WJb`):** Built strictly on the .NET 10+ BCL with bundled Roslyn Source Generators and compile-time interceptors (`Map<T>`, `Schedule`) — zero runtime reflection and zero assembly scanning.
@@ -235,7 +235,7 @@ First major release of **WJb v2**, re-architected from the ground up for **.NET 
 - **Admin & Dead-Letter Queue (DLQ) Operations (`host.Admin`):** Inspect per-job queue depth and DLQ counts (`GetStatsAsync`), pause or resume specific job types (`PauseAsync<T>` / `ResumeAsync<T>`), inspect failed payloads (`GetFailedAsync`), perform staggered recovery (`RequeueFailedAsync` with `maxCount` and `delayTicks`), or purge poison messages (`PurgeFailedAsync`).
 - **Scheduling & Resilience:** Support for `RunOnce`, `RunIn`, interval schedules, zero-allocation 5-field UTC `Cron` expressions, fail-fast builder validation, and configurable retry policies.
 - **SQL Server Provider (`WJb.SqlServer`):** Dedicated storage package powered by `Microsoft.Data.SqlClient` for multi-instance distributed deployments.
-- **Lightweight Admin Dashboard (`WJb.UI`):** Embedded dark-mode dashboard and Native AOT JSON endpoints (`/wjb`, `/wjb/api/status`, `/wjb/api/admin/stats`, pause/resume controls, manual triggers, and full DLQ management) with zero external dependencies.
+- **Lightweight Admin Dashboard (`WJb.UI`):** Embedded dark-mode dashboard and Native AOT JSON endpoints (`/wjb`, `/wjb/api/status`, `/wjb/api/admin/stats`, `/wjb/api/admin/failed`, pause/resume controls, manual triggers, and full DLQ management) with zero external dependencies.
 - **Built-in Observability & Opt-In Progress:** Native `System.Diagnostics.Metrics` (`wjb.jobs.enqueued`, `wjb.jobs.completed`, `wjb.jobs.failed`, `wjb.jobs.active`, `wjb.jobs.duration`) compatible with `dotnet-counters` and OpenTelemetry, plus zero-overhead per-job `IProgress<T>` via `Map<TPayload, TProgress>`.
 
 ## License
