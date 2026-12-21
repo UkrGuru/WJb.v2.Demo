@@ -32,7 +32,7 @@ await using var host = WJbHost.Create(builder =>
     builder.Map<OrderCreated>(
         async (OrderCreated order, CancellationToken ct) =>
         {
-            Console.WriteLine(\$"Processing order #{order.OrderId} for {order.Amount:C}");
+            Console.WriteLine($"Processing order #{order.OrderId} for {order.Amount:C}");
             await Task.CompletedTask;
         },
         JobDeliveryMode.Durable);
@@ -70,8 +70,7 @@ builder.UseSqlServer(options =>
     options.RetainCompletedPayloads = false; // false = DELETE on ack; true = mark Status = 2
     options.LeaseDuration = TimeSpan.FromSeconds(30);
     options.MaxDeliveryAttempts = 5;
-    options.NodeId = \$"{Environment.MachineName}:worker-1";
-});
+    options.NodeId = $"{Environment.MachineName}:worker-1";
 ```
 
 ---
@@ -107,7 +106,7 @@ When `AutoCreateSchema` is `true` (default), `WJb.SqlServer` creates three table
 
 ```xml
 <PropertyGroup>
-    <NoWarn>\$(NoWarn);IL2104;IL3053;IL2026</NoWarn>
+    <NoWarn>$(NoWarn);IL2104;IL3053;IL2026</NoWarn>
 </PropertyGroup>
 ```
 

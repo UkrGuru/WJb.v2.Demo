@@ -1,4 +1,8 @@
-﻿using WJb;
+﻿
+// dotnet publish -r win-x64 -c Release -p:PublishAot=true
+// .\bin\Release\net11.0\win-x64\publish\04.WorkflowAutomation.exe
+
+using WJb;
 
 Console.OutputEncoding = System.Text.Encoding.UTF8;
 
@@ -8,35 +12,30 @@ var warehouseSdk = new WarehouseSdk();
 
 await using var app = WJbApp.Create();
 
-// Step 1: Reserve inventory -> chain payment step
+// Step 1: Reserve inventory -> return ChargePaymentStep? (null stops the workflow cleanly)
 app.Map<ValidateOrderStep>(async (ValidateOrderStep step, CancellationToken ct) =>
 {
     Console.WriteLine($"[Order #{step.OrderId}] Step 1: Reserving inventory...");
-    var reserved = await inventorySdk.ReserveAsync(step.OrderId, ct);
-
-    if (!reserved)
+    if (!await inventorySdk.ReserveAsync(step.OrderId, ct))
     {
         Console.WriteLine($"[Order #{step.OrderId}] Out of stock. Workflow stopped.");
-        return;
+        return (ChargePaymentStep?)null;
     }
 
-    await app.EnqueueAsync(new ChargePaymentStep(step.OrderId, step.Amount), ct);
+    return new ChargePaymentStep(step.OrderId, step.Amount);
 });
 
-// Step 2: Capture payment -> chain fulfillment OR compensating inventory release
-app.Map<ChargePaymentStep>(async (ChargePaymentStep step, CancellationToken ct) =>
+// Step 2: Capture payment -> return tuple to branch to fulfillment OR compensating inventory release
+app.Map<ChargePaymentStep>(async Task<(FulfillShipmentStep?, ReleaseInventoryStep?)> (ChargePaymentStep step, CancellationToken ct) =>
 {
     Console.WriteLine($"[Order #{step.OrderId}] Step 2: Charging ${step.Amount:F2}...");
-    var paid = await paymentSdk.CaptureAsync(step.OrderId, step.Amount, ct);
-
-    if (!paid)
+    if (!await paymentSdk.CaptureAsync(step.OrderId, step.Amount, ct))
     {
         Console.WriteLine($"[Order #{step.OrderId}] Payment declined! Triggering compensation...");
-        await app.EnqueueAsync(new ReleaseInventoryStep(step.OrderId), ct);
-        return;
+        return (null, new ReleaseInventoryStep(step.OrderId));
     }
 
-    await app.EnqueueAsync(new FulfillShipmentStep(step.OrderId), ct);
+    return (new FulfillShipmentStep(step.OrderId), null);
 });
 
 // Step 3a: Dispatch shipment on success

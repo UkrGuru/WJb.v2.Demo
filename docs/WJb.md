@@ -28,21 +28,21 @@ dotnet add package WJb
 
 ### 1. Minimal App (`WJbApp` — Run & Exit When Idle)
 
-Ideal for console utilities, batch processors, CLI tools, and integration workflows — `RunAsync()` executes all enqueued jobs, chained steps, and scheduled retries, then exits automatically once idle:
+Ideal for console utilities, batch processors, CLI tools, and compile-time workflows — `RunAsync()` executes all enqueued jobs, declarative return-based continuations, and scheduled retries, then exits automatically once idle:
 
 ```csharp
 using WJb;
 
-public sealed record EmailPayload(string To);
-public sealed record LogPayload(string Message);
+public readonly record struct EmailPayload(string To);
+public readonly record struct LogPayload(string Message);
 
 await using var app = WJbApp.Create();
 
-// Compile-time intercepted handlers with retry support (zero reflection, AOT-safe)
-app.Map<EmailPayload>(async (EmailPayload email, CancellationToken ct) =>
+// Compile-time intercepted handlers with zero-closure continuation and retry support
+app.Map<EmailPayload>((EmailPayload email) =>
 {
     Console.WriteLine($"[Action] SendEmail -> {email.To}");
-    await app.EnqueueAsync(new LogPayload($"Email sent to {email.To}"), ct);
+    return new LogPayload($"Email sent to {email.To}");
 })
 .WithRetry(maxRetries: 3, delay: TimeSpan.FromSeconds(1));
 
@@ -133,14 +133,14 @@ Scheduler / MappedJobChannel
     Worker / WorkerPool
            │
            ▼
-      JobExecutor ──▶ ActionResult
+      JobExecutor ──▶ ActionResult / Continuation
                           │
             ┌─────────────┴─────────────┐
             ▼                           ▼
          Success                     Failure
             │                           │
             ▼                           ▼
-       Save State               FailureCount++
+  Save State & Enqueue Next      FailureCount++
                                         │
                                         ▼
                                  RetryScheduler
@@ -202,11 +202,12 @@ Throughput : ~4,150,000 – 4,277,941 jobs/sec
 
 ## Quality & Roadmap
 
-* **Test Suite:** 209 passing xUnit v3 tests (183 core/UI tests + 26 SQL Server integration, concurrency, admin triage, lease heartbeat, and Native AOT packaging tests).
+* **Test Suite:** 221 passing xUnit v3 tests (193 core/workflow/UI tests + 28 SQL Server integration, durable workflow, concurrency, admin triage, lease heartbeat, and Native AOT packaging tests).
 
 ### Completed in v2.0.0
 - [x] Core Runtime (Scheduler, Dispatcher, RunQueue, WorkerPool, RetryScheduler)
 - [x] Minimal Console & Workflow API (`WJbApp` with auto-exit on idle and `.WithRetry(...)`)
+- [x] Compile-Time Workflows, Conditional Stopping (`TNext?`), Branching & Parallel Fan-Out (`(T1?, T2?, ...)`)
 - [x] Flat Structure-of-Arrays (SoA) `JobStateTable`
 - [x] Zero-Allocation 5-Field UTC Cron Scheduling & Fluent `ScheduleBuilder` Validation
 - [x] Roslyn Source Generator & Compile-Time Interceptors (bundled in `WJb`)
@@ -219,17 +220,15 @@ Throughput : ~4,150,000 – 4,277,941 jobs/sec
 - [x] Native AOT E2E Verification (`PublishAot=true`) on .NET 10+
 
 ### Future
+- [ ] Transactional Atomic Batch Commit (`AcknowledgeAndEnqueueBatchAsync`) for SQL Server Durable Continuations
 - [ ] Multi-Partition Cluster Coordinator
 
 ---
 
-## Release Notes — v2.0.0
-
-First major release of **WJb v2**, re-architected from the ground up for **.NET 10+** and **Native AOT**.
-
 ### What's New
 - **Zero-Dependency Core (`WJb`):** Built strictly on the .NET 10+ BCL with bundled Roslyn Source Generators and compile-time interceptors (`Map<T>`, `Schedule`) — zero runtime reflection and zero assembly scanning.
 - **Minimalist `WJbApp` & Full `WJbHost`:** Use `WJbApp` for instant console/script execution that drains and exits automatically, or `WJbHost` for long-running background workers.
+- **Compile-Time Workflows, Branching & Fan-Out:** Return `TNext` to chain steps with zero closures, return `null` (`TNext?`) to halt cleanly, or return a value tuple `(T1?, T2?, ...)` for saga compensation branching and parallel fan-out—unrolled at compile time with zero boxing.
 - **High-Throughput Execution Pipeline:** Flat Structure-of-Arrays (`JobStateTable`), bounded lock-free `ChannelRunQueue`, `WorkerPool`, and batch ingestion (`EnqueueBatchAsync`) reaching **~4.2M jobs/sec** under Native AOT.
 - **Pluggable Delivery Modes:** Seamless switching between `InMemory`, `Hybrid` (write-behind persistence via `HybridWriteBehindTracker`), and `Durable` (crash-safe execution with atomic `FencingToken` leases and automatic lease heartbeat).
 - **Admin & Dead-Letter Queue (DLQ) Operations (`host.Admin`):** Inspect per-job queue depth and DLQ counts (`GetStatsAsync`), pause or resume specific job types (`PauseAsync<T>` / `ResumeAsync<T>`), inspect failed payloads (`GetFailedAsync`), perform staggered recovery (`RequeueFailedAsync` with `maxCount` and `delayTicks`), or purge poison messages (`PurgeFailedAsync`).
@@ -243,3 +242,4 @@ First major release of **WJb v2**, re-architected from the ground up for **.NET 
 **WJb v2** is commercial, proprietary software. Any installation, development, evaluation, or production use requires a valid paid **Commercial License** (**Solo License** or **Organization License**) from Oleksandr Viktor (UkrGuru).
 
 - **Solo License:** Perpetual license for one individual developer across personal, commercial, and client projects.
+- **Organization License:** Perpetual license for teams and organizations across internal and commercial deployments.
