@@ -1,6 +1,6 @@
 # 04.Benchmarks
 
-Measures raw in-memory throughput and managed heap allocations for **WJb v2** on **.NET 11 (C# 15)** across **1,000,000 messages** (batch size **1,000**).
+Measures raw in-memory throughput, multi-step workflow continuation pipelines, and SQL Server durable throughput with managed heap allocations for **WJb v2** on **.NET 11 (C# 15)**.
 
 > **Prerequisite:** Configure your local `./packages` feed via `nuget.config` (see the [root README](../../../README.md)) before building or running this sample.
 
@@ -8,9 +8,9 @@ Measures raw in-memory throughput and managed heap allocations for **WJb v2** on
 
 ## Methodology
 
-1. **Warmup:** Processes 10,000 messages (batch size 500) to stabilize JIT compilation and internal channels.
+1. **Warmup:** Executes a warmup pass to stabilize JIT/AOT code paths, channels, SQL connection pools, and execution plans.
 2. **GC Isolation:** Forces a full blocking collection (`GC.Collect()` + `GC.WaitForPendingFinalizers()`) before taking baseline allocation measurements.
-3. **Measurement:** Times `EnqueueBatchAsync<BenchJob>` ingestion and completion across 1,000,000 messages using `Stopwatch` and `GC.GetTotalAllocatedBytes(precise: true)`.
+3. **Measurement:** Times ingestion and end-to-end completion using `Stopwatch` and `GC.GetTotalAllocatedBytes(precise: true)`.
 
 ---
 
@@ -29,7 +29,22 @@ dotnet publish src/Basic/04.Benchmarks -c Release -r win-x64 -p:PublishAot=true 
 
 ---
 
-## Benchmark Results (.NET 11)
+## 1. Multi-Step Workflow & Continuation Results (Native AOT, .NET 11)
+
+Measures a 3-step sequential workflow pipeline (`Order -> Payment -> Ship`) across both **In-Memory** channels and **SQL Server Durable** storage using **Atomic Continuation Commit** (`AcknowledgeAndEnqueueBatchAsync`) and **set-based SQL** (`DELETE ... WHERE SequenceId IN (...)` + multi-row `INSERT`).
+
+| Execution Mode | Chains | Total Steps | Elapsed | Step Throughput | Workflow Throughput | Total Allocated | Bytes / Step |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **In-Memory 3-Step Workflow** | 10,000 | 30,000 | 7.25 ms | **4,140,330 steps/sec** | **1,380,110 workflows/sec** | 2,420,304 B | **80.68 B/step** |
+| **SQL Server Durable 3-Step Workflow** | 2,000 | 6,000 | 475.30 ms | **12,624 durable steps/sec** | **4,208 workflows/sec** | 24,926,064 B | **4,154.34 B/step** |
+
+> *Note: Each durable transition atomically acknowledges the completed step and persists the next step inside a single `SqlTransaction`, preventing duplicate continuations or lost workflow steps on node crashes.*
+
+---
+
+## 2. Raw In-Memory Ingestion Results (.NET 11)
+
+Measures raw single-step ingestion and execution across **1,000,000 messages** (batch size **1,000**).
 
 | Runtime Mode | Messages | Batch Size | Elapsed | Throughput | Total Allocated | Bytes / Op |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
@@ -38,8 +53,8 @@ dotnet publish src/Basic/04.Benchmarks -c Release -r win-x64 -p:PublishAot=true 
 
 > *Note: Native AOT compilation (`04.Benchmarks` on `net11.0` `win-x64`) completes in ~5.9 s and cuts per-operation allocations in half (0.27 B/op).*
 
-### 1. JIT (Release)
+### JIT (Release)
 ![Benchmarks JIT (Release)](../../../assets/basic-04-01.jpg)
 
-### 2. Native AOT (`win-x64`)
+### Native AOT (`win-x64`)
 ![Benchmarks Native AOT](../../../assets/basic-04-02.jpg)

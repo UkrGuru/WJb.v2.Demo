@@ -3,11 +3,14 @@
     <PropertyGroup>
         <OutputType>Exe</OutputType>
         <PublishAot>true</PublishAot>
-        <InvariantGlobalization>true</InvariantGlobalization>
+        <InvariantGlobalization>false</InvariantGlobalization>
+        <NoWarn>$(NoWarn);IL2026;IL2104;IL3053</NoWarn>
+        <WarningsNotAsErrors>$(WarningsNotAsErrors);IL2026;IL2104;IL3053</WarningsNotAsErrors>
     </PropertyGroup>
 
     <ItemGroup>
         <PackageReference Include="WJb" Version="2.0.0" />
+        <PackageReference Include="WJb.SqlServer" Version="2.0.0" />
     </ItemGroup>
 
 </Project>

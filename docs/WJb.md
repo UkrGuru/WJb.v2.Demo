@@ -1,6 +1,6 @@
 # WJb v2
 
-**WJb v2** is a **NativeAOT-first**, **zero-dependency** background job scheduler and high-throughput message engine for **.NET 10+**.
+**WJb v2** is a **NativeAOT-first**, **zero-dependency** background job scheduler and high-throughput workflow execution engine for **.NET 10+**.
 
 Powered by Roslyn Source Generators and C# Interceptors — zero runtime reflection, zero assembly scanning, and flat Structure-of-Arrays (SoA) state management.
 
@@ -17,7 +17,7 @@ Powered by Roslyn Source Generators and C# Interceptors — zero runtime reflect
 | Package | Description | Dependencies |
 | :--- | :--- | :--- |
 | **`WJb`** | Core runtime, scheduler, channels, and bundled Roslyn Source Generator | **None** (Pure .NET 10+ BCL) |
-| **`WJb.SqlServer`** | Durable SQL Server storage provider with atomic lease fencing tokens and batching | `WJb`, `Microsoft.Data.SqlClient` |
+| **`WJb.SqlServer`** | Durable SQL Server storage provider with atomic lease fencing tokens, atomic continuations, and batching | `WJb`, `Microsoft.Data.SqlClient` |
 | **`WJb.UI`** | Lightweight embedded Admin Dashboard, live pause/resume/trigger controls, DLQ recovery & Native AOT JSON endpoints | `WJb` |
 
 ## Quick Start
@@ -116,7 +116,7 @@ Runtime components are completely decoupled from storage implementations:
 
 * **`JobDeliveryMode.InMemory`** — Maximum throughput via lock-free in-memory channels.
 * **`JobDeliveryMode.Hybrid`** — Instant in-memory execution with background write-behind persistence to durable storage.
-* **`JobDeliveryMode.Durable`** — Crash-safe persistence with atomic lease fencing tokens (`FencingToken`) for multi-instance deployments.
+* **`JobDeliveryMode.Durable`** — Crash-safe persistence with atomic lease fencing tokens (`FencingToken`) and atomic workflow continuations for multi-instance deployments.
 
 ## Architecture & Execution Flow
 
@@ -188,7 +188,19 @@ dotnet-counters monitor --process-id <PID> --counters WJb
 
 ## Performance
 
-In-memory execution pipeline benchmark (Native AOT):
+### 1. Multi-Step Workflow Chains (`WfStep1 -> WfStep2 -> WfStep3`)
+
+Measured under **Native AOT (`PublishAot=true`, `win-x64`, `Release`)** executing 3-stage typed return-based workflows with automatic continuations:
+
+| Metric | In-Memory | SQL Server Durable |
+| :--- | :--- | :--- |
+| **Workflow Chains** | 10,000 | 2,000 |
+| **Executed Steps** | 30,000 | 6,000 |
+| **Elapsed Time** | 7.25 ms | 475.30 ms |
+| **Throughput (Steps/sec)** | **4,140,330 steps/sec** | **12,624 steps/sec** |
+| **Throughput (Workflows/sec)** | **1,380,110 workflows/sec** | **4,208 workflows/sec** |
+
+### 2. Single-Stage Execution Pipeline (In-Memory)
 
 ```text
 Messages   : 1,000,000
@@ -196,13 +208,11 @@ Elapsed    : 233–240 ms
 Throughput : ~4,150,000 – 4,277,941 jobs/sec
 ```
 
-**Configuration:** `Release` | `.NET 10+` | `Native AOT` | `In-Memory Queue & State` | `Zero Reflection`
-
-*(Note: This benchmark measures core execution pipeline throughput without external network/database I/O).*
+**Configuration:** `Release` | `.NET 10+` | `Native AOT` | `Zero Reflection`
 
 ## Quality & Roadmap
 
-* **Test Suite:** 221 passing xUnit v3 tests (193 core/workflow/UI tests + 28 SQL Server integration, durable workflow, concurrency, admin triage, lease heartbeat, and Native AOT packaging tests).
+* **Test Suite:** 221 passing xUnit v3 tests (193 core/workflow/UI tests + 28 SQL Server integration, durable workflow, atomic continuation, concurrency, admin triage, lease heartbeat, and Native AOT packaging tests).
 
 ### Completed in v2.0.0
 - [x] Core Runtime (Scheduler, Dispatcher, RunQueue, WorkerPool, RetryScheduler)
@@ -215,12 +225,11 @@ Throughput : ~4,150,000 – 4,277,941 jobs/sec
 - [x] Batch Enqueue API (`EnqueueBatchAsync`)
 - [x] Built-in `System.Diagnostics.Metrics` (`Meter: "WJb"`) & Opt-In `IProgress<T>` Reporting
 - [x] Admin & Dead-Letter Queue (DLQ) API (`host.Admin`: live per-job stats, pause/resume, DLQ inspection, staggered requeue, and purge)
-- [x] SQL Server Durable Storage Provider with Fencing Tokens & Automatic Lease Heartbeat
+- [x] SQL Server Durable Storage Provider with Fencing Tokens, Automatic Lease Heartbeat & Atomic Workflow Continuations (`AcknowledgeAndEnqueueBatchAsync`)
 - [x] Lightweight Admin & Monitoring Dashboard (`WJb.UI`) with Native AOT JSON Endpoints
 - [x] Native AOT E2E Verification (`PublishAot=true`) on .NET 10+
 
 ### Future
-- [ ] Transactional Atomic Batch Commit (`AcknowledgeAndEnqueueBatchAsync`) for SQL Server Durable Continuations
 - [ ] Multi-Partition Cluster Coordinator
 
 ---
@@ -229,17 +238,3 @@ Throughput : ~4,150,000 – 4,277,941 jobs/sec
 - **Zero-Dependency Core (`WJb`):** Built strictly on the .NET 10+ BCL with bundled Roslyn Source Generators and compile-time interceptors (`Map<T>`, `Schedule`) — zero runtime reflection and zero assembly scanning.
 - **Minimalist `WJbApp` & Full `WJbHost`:** Use `WJbApp` for instant console/script execution that drains and exits automatically, or `WJbHost` for long-running background workers.
 - **Compile-Time Workflows, Branching & Fan-Out:** Return `TNext` to chain steps with zero closures, return `null` (`TNext?`) to halt cleanly, or return a value tuple `(T1?, T2?, ...)` for saga compensation branching and parallel fan-out—unrolled at compile time with zero boxing.
-- **High-Throughput Execution Pipeline:** Flat Structure-of-Arrays (`JobStateTable`), bounded lock-free `ChannelRunQueue`, `WorkerPool`, and batch ingestion (`EnqueueBatchAsync`) reaching **~4.2M jobs/sec** under Native AOT.
-- **Pluggable Delivery Modes:** Seamless switching between `InMemory`, `Hybrid` (write-behind persistence via `HybridWriteBehindTracker`), and `Durable` (crash-safe execution with atomic `FencingToken` leases and automatic lease heartbeat).
-- **Admin & Dead-Letter Queue (DLQ) Operations (`host.Admin`):** Inspect per-job queue depth and DLQ counts (`GetStatsAsync`), pause or resume specific job types (`PauseAsync<T>` / `ResumeAsync<T>`), inspect failed payloads (`GetFailedAsync`), perform staggered recovery (`RequeueFailedAsync` with `maxCount` and `delayTicks`), or purge poison messages (`PurgeFailedAsync`).
-- **Scheduling & Resilience:** Support for `RunOnce`, `RunIn`, interval schedules, zero-allocation 5-field UTC `Cron` expressions, fail-fast builder validation, and configurable retry policies.
-- **SQL Server Provider (`WJb.SqlServer`):** Dedicated storage package powered by `Microsoft.Data.SqlClient` for multi-instance distributed deployments.
-- **Lightweight Admin Dashboard (`WJb.UI`):** Embedded dark-mode dashboard and Native AOT JSON endpoints (`/wjb`, `/wjb/api/status`, `/wjb/api/admin/stats`, `/wjb/api/admin/failed`, pause/resume controls, manual triggers, and full DLQ management) with zero external dependencies.
-- **Built-in Observability & Opt-In Progress:** Native `System.Diagnostics.Metrics` (`wjb.jobs.enqueued`, `wjb.jobs.completed`, `wjb.jobs.failed`, `wjb.jobs.active`, `wjb.jobs.duration`) compatible with `dotnet-counters` and OpenTelemetry, plus zero-overhead per-job `IProgress<T>` via `Map<TPayload, TProgress>`.
-
-## License
-
-**WJb v2** is commercial, proprietary software. Any installation, development, evaluation, or production use requires a valid paid **Commercial License** (**Solo License** or **Organization License**) from Oleksandr Viktor (UkrGuru).
-
-- **Solo License:** Perpetual license for one individual developer across personal, commercial, and client projects.
-- **Organization License:** Perpetual license for teams and organizations across internal and commercial deployments.
