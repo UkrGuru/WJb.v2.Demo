@@ -147,5 +147,5 @@ Publishing and running the standalone Native AOT binary (`dotnet publish -c Rele
 
 Reliable multi-step workflows in .NET don't have to require external message brokers, distributed coordinators, or manual transaction plumbing in your domain code. Combining **C# Source Generators**, **scoped `AsyncLocal` buffering**, and **set-based SQL transactions** gives you atomic, crash-consistent durable continuations with at-least-once handler execution and over **10,300 transactional steps/sec** on plain SQL Server.
 
-* Full source & Native AOT benchmark: [UkrGuru/WJb.v2.Demo (`03.AtomicContinuations.SqlServer`)](https://github.com)
+* Full source & Native AOT benchmark: [UkrGuru/WJb.v2.Demo (`03.AtomicContinuations.SqlServer`)](https://github.com/UkrGuru/WJb.v2.Demo/tree/main/src/Articles/03.AtomicContinuations.SqlServer)
 * Documentation & licensing: [wjb.pro](https://wjb.pro)
