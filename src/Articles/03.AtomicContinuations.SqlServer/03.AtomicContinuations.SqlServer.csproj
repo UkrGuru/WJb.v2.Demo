@@ -1,0 +1,20 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <OutputType>Exe</OutputType>
+        <TargetFramework>net11.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+        <PublishAot>true</PublishAot>
+        <InvariantGlobalization>false</InvariantGlobalization>
+        <ILLinkTreatWarningsAsErrors>false</ILLinkTreatWarningsAsErrors>
+        <NoWarn>$(NoWarn);IL2026;IL2072;IL2075;IL2104;IL3050;IL3053</NoWarn>
+        <WarningsNotAsErrors>$(WarningsNotAsErrors);IL2026;IL2072;IL2075;IL2104;IL3050;IL3053</WarningsNotAsErrors>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="WJb" Version="2.0.0" />
+        <PackageReference Include="WJb.SqlServer" Version="2.0.0" />
+    </ItemGroup>
+
+</Project>
