@@ -1,4 +1,4 @@
-﻿// dotnet publish src\Basic\04.Benchmarks -c Release -r win-x64 -p:PublishAot=true -o .\publish\bench
+﻿// dotnet publish -c Release -r win-x64 -p:PublishAot=true -o .\publish\bench
 // .\publish\bench\04.Benchmarks.exe
 
 using System.Diagnostics;
@@ -11,7 +11,7 @@ Console.OutputEncoding = System.Text.Encoding.UTF8;
 Console.WriteLine("=== WJb v2 Workflow & Continuation Benchmark (.NET 11 Native AOT) ===\n");
 
 // -----------------------------------------------------------------------------
-// 1. In-Memory 3-Step Workflow Benchmark (100,000 chains = 300,000 steps)
+// 1. In-Memory 3-Step Workflow Benchmark (10,000 chains = 30,000 steps)
 // -----------------------------------------------------------------------------
 const int inMemoryChains = 10_000;
 const int inMemoryStepsPerChain = 3;

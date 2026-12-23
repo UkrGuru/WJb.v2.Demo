@@ -35,8 +35,8 @@ Measures a 3-step sequential workflow pipeline (`Order -> Payment -> Ship`) acro
 
 | Execution Mode | Chains | Total Steps | Elapsed | Step Throughput | Workflow Throughput | Total Allocated | Bytes / Step |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **In-Memory 3-Step Workflow** | 10,000 | 30,000 | 7.25 ms | **4,140,330 steps/sec** | **1,380,110 workflows/sec** | 2,420,304 B | **80.68 B/step** |
-| **SQL Server Durable 3-Step Workflow** | 2,000 | 6,000 | 475.30 ms | **12,624 durable steps/sec** | **4,208 workflows/sec** | 24,926,064 B | **4,154.34 B/step** |
+| **In-Memory 3-Step Workflow** | 10,000 | 30,000 | 7.33 ms | **4,091,988 steps/sec** | **1,363,996 workflows/sec** | 2,422,016 B | **80.73 B/step** |
+| **SQL Server Durable 3-Step Workflow** | 2,000 | 6,000 | 599.06 ms | **10,016 durable steps/sec** | **3,339 workflows/sec** | 24,827,848 B | **4,137.97 B/step** |
 
 > *Note: Each durable transition atomically acknowledges the completed step and persists the next step inside a single `SqlTransaction`, preventing duplicate continuations or lost workflow steps on node crashes.*
 
@@ -51,7 +51,7 @@ Measures raw single-step ingestion and execution across **1,000,000 messages** (
 | **JIT (Release)** | 1,000,000 | 1,000 | 485.19 ms | **2,061,064 jobs/sec** | 550,032 B | **0.55 B/op** |
 | **Native AOT (`win-x64`)** | 1,000,000 | 1,000 | 297.06 ms | **3,366,349 jobs/sec** | 270,392 B | **0.27 B/op** |
 
-> *Note: Native AOT compilation (`04.Benchmarks` on `net11.0` `win-x64`) completes in ~5.9 s and cuts per-operation allocations in half (0.27 B/op).*
+> *Note: Native AOT compilation (`04.Benchmarks` on `net11.0` `win-x64`) completes in ~16.7 s and cuts per-operation allocations in half (0.27 B/op).*
 
 ### JIT (Release)
 ![Benchmarks JIT (Release)](../../../assets/basic-04-01.jpg)
