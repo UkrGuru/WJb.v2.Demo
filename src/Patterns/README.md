@@ -1,27 +1,37 @@
-# WJb v2 — Official Demos & Production Patterns
+# WJb v2 — Production Patterns & Architectural Recipes
 
-Runnable samples, architectural patterns, and benchmarks demonstrating **WJb v2** on **.NET 11 (C# 15)** with **compile-time source generation** and **Native AOT** support.
+Real-world architectural patterns demonstrating **WJb v2** on **.NET 10+ (C# 15)** with **compile-time source generation** and **Native AOT** support.
 
 ---
 
 ## Prerequisites
 
 - [.NET 11 SDK](https://microsoft.com)
-- *(Optional)* SQL Server / LocalDB for `03.SqlServer.Cluster` and durable persistence scenarios
+- *(Optional)* SQL Server / LocalDB for `src/Basic/03.SqlServer.Cluster` and durable persistence scenarios
 - *(Optional)* C++ build tools (`Desktop development with C++` on Windows or `clang` on Linux) for Native AOT publishing
 
 ---
 
-## Core Demos (`src/`)
+## Core Demos (`src/Basic/`)
 
 Foundational examples covering setup, delivery modes, SQL Server clustering, and raw throughput benchmarks:
 
 | Project | Path | Description |
 | :--- | :--- | :--- |
-| **01.QuickStart.Console** | `src/01.QuickStart.Console` | Minimal console setup using `WJbApp.Create()`, `app.Map<T>()`, and `app.RunAsync()` |
-| **02.DeliveryModes** | `src/02.DeliveryModes` | Comparing **In-Memory**, **Hybrid**, and **Durable** execution modes |
-| **03.SqlServer.Cluster** | `src/03.SqlServer.Cluster` | Multi-node durable job processing backed by `WJb.SqlServer` |
-| **04.Benchmarks** | `src/04.Benchmarks` | Throughput and allocation benchmarks for lock-free channels and source-generated dispatch |
+| **01.QuickStart.Console** | `src/Basic/01.QuickStart.Console` | Minimal console setup using `WJbApp.Create()`, `app.Map<T>()`, and `app.RunAsync()` |
+| **02.DeliveryModes** | `src/Basic/02.DeliveryModes` | Comparing **In-Memory**, **Hybrid**, and **Durable** execution modes |
+| **03.SqlServer.Cluster** | `src/Basic/03.SqlServer.Cluster` | Multi-node durable job processing backed by `WJb.SqlServer` |
+| **04.Benchmarks** | `src/Basic/04.Benchmarks` | Throughput and allocation benchmarks for lock-free channels and source-generated dispatch |
+
+---
+
+## Article Companion Samples (`src/Articles/`)
+
+Runnable end-to-end samples accompanying our deep-dive engineering articles:
+
+| Sample | Path | Description |
+| :--- | :--- | :--- |
+| **01–03. Articles Series** | `src/Articles/` | Hands-on demonstrations of lock-free channels, zero-reflection source generators, and Native AOT job workers |
 
 ---
 
@@ -62,7 +72,7 @@ Run any sample or pattern directly from the repository root:
 
 ```bash
 # Run the Quick Start sample
-dotnet run --project src/01.QuickStart.Console
+dotnet run --project src/Basic/01.QuickStart.Console
 
 # Run a production pattern
 dotnet run --project src/Patterns/01.JobQueues
@@ -80,5 +90,5 @@ dotnet publish src/Patterns/22.DeviceMonitoring -c Release -p:PublishAot=true
 
 ## Documentation & Resources
 
-- **Documentation & Guides:** [https://wjb.pro](https://wjb.pro)
-- **Architectural Patterns:** [https://wjb.pro](https://wjb.pro)
+- **Documentation & Guides:** [https://wjb.pro](https://wjb.pro/docs/basic)
+- **Architectural Patterns:** [https://wjb.pro](https://wjb.pro/patterns)
