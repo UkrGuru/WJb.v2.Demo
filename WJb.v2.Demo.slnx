@@ -1,5 +1,6 @@
 <Solution>
     <Folder Name="/Patterns/">
+        <File Path="src/Patterns/README.md" />
         <Project Path="src/Patterns/01.JobQueues/01.JobQueues.csproj" />
         <Project Path="src/Patterns/02.EventProcessing/02.EventProcessing.csproj" />
         <Project Path="src/Patterns/03.Notifications/03.Notifications.csproj" />
@@ -12,10 +13,12 @@
         <Project Path="src/Patterns/22.DeviceMonitoring/22.DeviceMonitoring.csproj" />
     </Folder>
     <Folder Name="/Articles/">
+        <File Path="src/Articles/README.md" />
         <Project Path="src/Articles/01.Interceptors.Aot/01.Interceptors.Aot.csproj" />
         <Project Path="src/Articles/03.AtomicContinuations.SqlServer/03.AtomicContinuations.SqlServer.csproj" />
     </Folder>
     <Folder Name="/Basic/">
+        <File Path="src/Basic/README.md" />
         <Project Path="src/Basic/01.QuickStart.Console/01.QuickStart.Console.csproj" />
         <Project Path="src/Basic/02.NativeAot.Worker/02.NativeAot.Worker.csproj" />
         <Project Path="src/Basic/03.SqlServer.Cluster/03.SqlServer.Cluster.csproj" />
@@ -23,5 +26,8 @@
         <Project Path="src/Basic/05.CryptoProbe.Aot/05.CryptoProbe.Aot.csproj" />
         <Project Path="src/Basic/06.Observability.Counters/06.Observability.Counters.csproj" />
         <Project Path="src/Basic/07.Dashboard.Aot/07.Dashboard.Aot.csproj" />
+    </Folder>
+    <Folder Name="/Solution Items/">
+        <File Path="README.md" />
     </Folder>
 </Solution>
