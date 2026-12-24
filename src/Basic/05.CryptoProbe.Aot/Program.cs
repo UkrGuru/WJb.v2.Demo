@@ -3,7 +3,7 @@
 // Modes:
 //   burst   — synthetic liquidation cascade: batch ingestion via EnqueueBatchAsync<Tick> (p50..p99.9 latency)
 //   scanner — heavy technical analysis: multi-timeframe indicators across hundreds of pairs
-//   live    — real-time Binance WebSocket stream (aggTrade) with JSON parsing inside background jobs
+//   live    — real-time Binance WebSocket stream (aggTrade) with zero-allocation ArrayPool UTF-8 JSON parsing
 //
 // Usage:
 //   cd src\Basic\05.CryptoProbe.Aot
@@ -15,17 +15,20 @@
 //   dotnet publish -c Release -r win-x64 -p:PublishAot=true
 //   .\bin\Release\net11.0\win-x64\publish\05.CryptoProbe.Aot.exe --mode burst --ticks 2000000 --burst 50000 --interval 50
 
+using Microsoft.Extensions.Options;
+using System.Buffers;
 using System.Buffers.Text;
 using System.Diagnostics;
 using System.Globalization;
 using System.Net.WebSockets;
+using System.Runtime;
 using System.Text.Json;
 using WJb;
 
 var opt = Options.Parse(args);
 Console.WriteLine($"CryptoProbe (WJb v2) | mode={opt.Mode} symbols={opt.Symbols} " +
                   $"ticks={opt.Ticks:N0} burst={opt.Burst:N0} interval={opt.IntervalMs}ms " +
-                  $"| .NET {Environment.Version} | cores={Environment.ProcessorCount} | ServerGC={System.Runtime.GCSettings.IsServerGC}");
+                  $"| .NET {Environment.Version} | cores={Environment.ProcessorCount} | ServerGC={GCSettings.IsServerGC}");
 
 var symbols = opt.Mode == "live"
     ? Symbols.Live.Take(opt.Symbols).ToArray()
@@ -33,15 +36,21 @@ var symbols = opt.Mode == "live"
 
 Processor.Init(symbols, isScanner: opt.Mode == "scanner", whaleUsd: opt.WhaleUsd);
 
-await using var app = WJbHost.Create(b => b
-    .UseMemoryStorage()
-    .Map<Tick>(Processor.HandleTick));
+int channelCapacity = Math.Max(65_536, opt.Burst * 2);
+
+await using var host = WJbHost.Create(b => b
+    .Configure(o =>
+    {
+        o.DefaultDeliveryMode = JobDeliveryMode.InMemory;
+        o.DefaultChannelCapacity = channelCapacity;
+    })
+    .Map<Tick>(static (Tick tick) => Processor.HandleTick(tick)));
 
 using var runCts = new CancellationTokenSource();
 var gcBefore = GcSnapshot.Take();
 var sw = Stopwatch.StartNew();
 
-await app.StartAsync(runCts.Token);
+await host.StartAsync(runCts.Token);
 
 long produced = 0;
 long maxBacklog = 0;
@@ -65,20 +74,20 @@ if (opt.Mode is "burst" or "scanner")
             int s = rnd.Next(symbols.Length);
             prices[s] *= 1 + (rnd.NextDouble() - 0.52) * 0.002;
             double qty = rnd.NextDouble() < 0.001 ? 50 + rnd.NextDouble() * 500 : rnd.NextDouble() * 2;
-            batchBuffer[i] = new Tick(s, prices[s], qty, nowMs, arrivalTs, null);
+            batchBuffer[i] = new Tick(s, prices[s], qty, nowMs, arrivalTs, null, 0);
         }
 
         for (int offset = 0; offset < count; offset += chunkSize)
         {
             int len = Math.Min(chunkSize, count - offset);
             if (len > 1)
-                await app.EnqueueBatchAsync<Tick>(batchBuffer.AsMemory(offset, len), runCts.Token);
+                await host.EnqueueBatchAsync<Tick>(batchBuffer.AsMemory(offset, len), runCts.Token);
             else
-                await app.EnqueueAsync(batchBuffer[offset], runCts.Token);
+                await host.EnqueueAsync(batchBuffer[offset], runCts.Token);
         }
 
         produced += count;
-        maxBacklog = Math.Max(maxBacklog, produced - Interlocked.Read(ref Processor.Completed));
+        maxBacklog = Math.Max(maxBacklog, produced - Volatile.Read(ref Processor.Completed));
 
         if (opt.IntervalMs > 0)
             await Task.Delay(opt.IntervalMs);
@@ -113,45 +122,64 @@ else if (opt.Mode == "live")
     }
 
     Console.WriteLine($"Connected. Streaming for {opt.Seconds}s...");
-    var buf = new byte[1 << 16];
-    using var ms = new MemoryStream();
+    const int initialBufferSize = 4096;
+    byte[] rented = ArrayPool<byte>.Shared.Rent(initialBufferSize);
+    int offset = 0;
     var lastPrint = Stopwatch.StartNew();
 
     try
     {
         while (!liveCts.IsCancellationRequested && ws.State == WebSocketState.Open)
         {
-            var res = await ws.ReceiveAsync(buf, liveCts.Token);
-            if (res.MessageType == WebSocketMessageType.Close) break;
+            if (offset == rented.Length)
+            {
+                byte[] grown = ArrayPool<byte>.Shared.Rent(rented.Length * 2);
+                Buffer.BlockCopy(rented, 0, grown, 0, offset);
+                ArrayPool<byte>.Shared.Return(rented);
+                rented = grown;
+            }
 
-            ms.Write(buf, 0, res.Count);
-            if (!res.EndOfMessage) continue;
+            var res = await ws.ReceiveAsync(rented.AsMemory(offset), liveCts.Token);
+            if (res.MessageType == WebSocketMessageType.Close)
+                break;
+
+            offset += res.Count;
+            if (!res.EndOfMessage)
+                continue;
 
             long arrivalTs = Stopwatch.GetTimestamp();
-            var rawPayload = ms.ToArray();
-            ms.SetLength(0);
+            byte[] payloadBuffer = rented;
+            int payloadLength = offset;
 
-            await app.EnqueueAsync(new Tick(-1, 0, 0, 0, arrivalTs, rawPayload), runCts.Token);
+            // Rent a fresh buffer for the next WebSocket frame; worker returns payloadBuffer to pool
+            rented = ArrayPool<byte>.Shared.Rent(initialBufferSize);
+            offset = 0;
+
+            await host.EnqueueAsync(new Tick(-1, 0, 0, 0, arrivalTs, payloadBuffer, payloadLength), runCts.Token);
             produced++;
-            maxBacklog = Math.Max(maxBacklog, produced - Interlocked.Read(ref Processor.Completed));
+            maxBacklog = Math.Max(maxBacklog, produced - Volatile.Read(ref Processor.Completed));
 
             if (lastPrint.Elapsed.TotalSeconds >= 10)
             {
-                Console.WriteLine($"  {sw.Elapsed:mm\\:ss} | received={produced:N0} | processed={Interlocked.Read(ref Processor.Completed):N0} | whale_alerts={Processor.Alerts}");
+                Console.WriteLine($"  {sw.Elapsed:mm\\:ss} | received={produced:N0} | processed={Volatile.Read(ref Processor.Completed):N0} | whale_alerts={Volatile.Read(ref Processor.Alerts)}");
                 lastPrint.Restart();
             }
         }
     }
     catch (OperationCanceledException) { }
+    finally
+    {
+        ArrayPool<byte>.Shared.Return(rented);
+    }
 
     var drain = Stopwatch.StartNew();
-    while (Interlocked.Read(ref Processor.Completed) < produced && drain.Elapsed.TotalSeconds < 10)
+    while (Volatile.Read(ref Processor.Completed) < produced && drain.Elapsed.TotalSeconds < 10)
         await Task.Delay(10);
 }
 
 sw.Stop();
 runCts.Cancel();
-try { await app.StopAsync(); } catch (OperationCanceledException) { }
+try { await host.StopAsync(); } catch (OperationCanceledException) { }
 
 var gcAfter = GcSnapshot.Take();
 Report.Print(opt, produced, sw.Elapsed, maxBacklog, gcBefore, gcAfter);
@@ -164,7 +192,8 @@ public readonly record struct Tick(
     double Quantity,
     long ExchangeTsMs,
     long ArrivalTimestamp,
-    byte[]? RawJson);
+    byte[]? PooledBuffer,
+    int PayloadLength);
 
 internal static class Processor
 {
@@ -199,15 +228,24 @@ internal static class Processor
         _latenciesTicks = new long[1_048_576];
     }
 
-    public static ValueTask HandleTick(Tick tick, CancellationToken ct)
+    // Synchronous void signature eliminates ValueTask state-machine overhead on the hot path
+    public static void HandleTick(Tick tick)
     {
         int symIdx = tick.SymbolIndex;
         double price = tick.Price;
         double qty = tick.Quantity;
 
-        if (tick.RawJson is { Length: > 0 } json)
+        if (tick.PooledBuffer is { } buffer)
         {
-            ParseBinanceAggTrade(json, out symIdx, out price, out qty);
+            try
+            {
+                if (tick.PayloadLength > 0)
+                    ParseBinanceAggTrade(buffer.AsSpan(0, tick.PayloadLength), out symIdx, out price, out qty);
+            }
+            finally
+            {
+                ArrayPool<byte>.Shared.Return(buffer);
+            }
         }
 
         if ((uint)symIdx < (uint)_symbols.Length)
@@ -226,8 +264,6 @@ internal static class Processor
         long done = Interlocked.Increment(ref Completed);
         if (Expected > 0 && done >= Expected)
             AllDone.TrySetResult();
-
-        return ValueTask.CompletedTask;
     }
 
     private static void ComputeMultiTimeframeIndicators(int idx, double price)
@@ -257,7 +293,7 @@ internal static class Processor
         }
     }
 
-    private static void ParseBinanceAggTrade(byte[] raw, out int symIdx, out double price, out double qty)
+    private static void ParseBinanceAggTrade(ReadOnlySpan<byte> raw, out int symIdx, out double price, out double qty)
     {
         symIdx = 0;
         price = 0;
@@ -354,7 +390,7 @@ internal static class Report
 {
     public static void Print(Options opt, long produced, TimeSpan elapsed, long maxBacklog, GcSnapshot gc0, GcSnapshot gc1)
     {
-        long completed = Interlocked.Read(ref Processor.Completed);
+        long completed = Volatile.Read(ref Processor.Completed);
         double throughput = completed / Math.Max(0.001, elapsed.TotalSeconds);
         var p = Processor.GetLatencyPercentilesMs();
         double allocMb = (gc1.AllocatedBytes - gc0.AllocatedBytes) / (1024.0 * 1024.0);
@@ -367,15 +403,15 @@ internal static class Report
         Console.WriteLine($"  Throughput:   {throughput:N0} ticks/sec");
         Console.WriteLine($"  Latency:      p50={p[0]:F3}ms | p95={p[1]:F3}ms | p99={p[2]:F3}ms | p99.9={p[3]:F3}ms");
         Console.WriteLine($"  Max Backlog:  {maxBacklog:N0}");
-        Console.WriteLine($"  Whale Alerts: {Processor.Alerts:N0}");
+        Console.WriteLine($"  Whale Alerts: {Volatile.Read(ref Processor.Alerts):N0}");
         Console.WriteLine($"  GC / Alloc:   Gen0={gc1.Gen0 - gc0.Gen0}, Gen1={gc1.Gen1 - gc0.Gen1}, Gen2={gc1.Gen2 - gc0.Gen2} | {allocMb:F2} MB");
     }
 }
 
 internal static class Symbols
 {
-    public static readonly string[] Live = new string[]
-    {
+    public static readonly string[] Live =
+    [
         "BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT",
         "DOGEUSDT", "ADAUSDT", "AVAXUSDT", "TRXUSDT", "LINKUSDT",
         "DOTUSDT", "MATICUSDT", "TONUSDT", "SHIBUSDT", "LTCUSDT",
@@ -386,5 +422,5 @@ internal static class Symbols
         "AAVEUSDT", "MKRUSDT", "GRTUSDT", "ALGOUSDT", "FTMUSDT",
         "THETAUSDT", "RUNEUSDT", "LDOUSDT", "EGLDUSDT", "SANDUSDT",
         "MANAUSDT", "AXSUSDT", "SNXUSDT", "CRVUSDT", "COMPUSDT"
-    };
+    ];
 }
