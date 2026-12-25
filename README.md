@@ -58,3 +58,5 @@ Each subfolder is self-contained and provides its own setup guide, architecture 
 * **Portal & Docs:** [wjb.pro](https://wjb.pro)
 * **Author:** Oleksandr Viktor ([ukrguru.com](https://ukrguru.com))
 * **License:** MIT (`LICENSE`) for demo code; perpetual commercial license for WJb packages.
+
+[![WJb v2.x on DevHunt](https://devhunt.org/badge/wjb-v2x.svg)](https://devhunt.org/tool/wjb-v2x)
