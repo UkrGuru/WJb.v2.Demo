@@ -29,16 +29,26 @@ Real-world architectural recipes demonstrating **WJb v2** on **.NET 10+ (C# 15)*
 
 ---
 
+## Migrations (Before → After)
+
+* **[`30.MigrateHangfire`](30.MigrateHangfire)** — Replace runtime reflection, `Expression<Action<T>>`, and untyped `object[]` arguments with Native AOT typed payloads and `.WithRetry(...)`.
+* **[`31.MigrateQuartz`](31.MigrateQuartz)** — Replace verbose `IJob` classes, `JobBuilder`, and `TriggerBuilder` boilerplate with fluent `.Schedule().Cron()` and `.EverySeconds()` pipelines.
+* **[`32.MigrateChannels`](32.MigrateChannels)** — Upgrade hand-rolled `Channel<T>` and `BackgroundService` loops with bounded backpressure, automatic retries, and Dead-Letter Queue (DLQ) recovery.
+* **[`33.MigrateBrokers`](33.MigrateBrokers)** — Eliminate external RabbitMQ/Redis clusters and Outbox table ceremony by running durable queues directly on SQL Server via `WJb.SqlServer`.
+
+---
+
 ## Quick Run Commands
 
 Run or publish any pattern in Release mode from the repository root (see each subfolder's `README.md` for specific details):
 
     dotnet run --project src/Patterns/01.JobQueues -c Release
+    dotnet run --project src/Patterns/30.MigrateHangfire -c Release
     dotnet publish src/Patterns/22.DeviceMonitoring -c Release -r win-x64 -p:PublishAot=true
 
 ---
 
 ## Documentation & Resources
 
-* **Documentation & Guides:** [wjb.pro/docs/basic](https://wjb.pro/docs/basic)
-* **Architectural Patterns:** [wjb.pro/patterns](https://wjb.pro/patterns)
+* **Documentation & Guides:** [wjb.pro/docs/basic](https://wjb.pro)
+* **Architectural Patterns:** [wjb.pro/patterns](https://wjb.pro)

@@ -11,6 +11,10 @@
         <Project Path="src/Patterns/20.SystemIntegration/20.SystemIntegration.csproj" />
         <Project Path="src/Patterns/21.ApiMonitoring/21.ApiMonitoring.csproj" />
         <Project Path="src/Patterns/22.DeviceMonitoring/22.DeviceMonitoring.csproj" />
+        <Project Path="src/Patterns/30.MigrateHangfire/30.MigrateHangfire.csproj" />
+        <Project Path="src/Patterns/31.MigrateQuartz/31.MigrateQuartz.csproj" />
+        <Project Path="src/Patterns/32.MigrateChannels/32.MigrateChannels.csproj" />
+        <Project Path="src/Patterns/33.MigrateBrokers/33.MigrateBrokers.csproj" />
     </Folder>
     <Folder Name="/Articles/">
         <File Path="src/Articles/README.md" />
