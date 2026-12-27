@@ -46,24 +46,19 @@ To compile and run the solutions locally, you need:
 
 ---
 
-## Repository Structure
+## Repository Map
 
-### `src/Basic` — Core Scenarios & Native AOT
-
-| Project | Description |
+| Folder / Project | What's Inside |
 | :--- | :--- |
-| [`01.QuickStart.Console`](src/Basic/01.QuickStart.Console) | Minimal API setup (`WJbApp.Create()`), compile-time `Map<T>`, and in-memory execution. |
-| [`02.NativeAot.Worker`](src/Basic/02.NativeAot.Worker) | Standalone `<PublishAot>true</PublishAot>` worker service with zero trimming warnings. |
-| [`03.SqlServer.Cluster`](src/Basic/03.SqlServer.Cluster) | Multi-node durable persistence, Hybrid Mode, and **Atomic Continuation Commit** on SQL Server. |
-| [`04.Benchmarks`](src/Basic/04.Benchmarks) | Isolated BenchmarkDotNet suite comparing WJb v2 (AOT & JIT) against Quartz.NET and Hangfire. |
-| [`05.CryptoProbe.Aot`](src/Basic/05.CryptoProbe.Aot) | High-throughput market data pipeline testing burst ingestion (`EnqueueBatchAsync<T>`), multi-timeframe indicators, and live WebSocket streams under Native AOT. |
-| [`07.Dashboard.Aot`](src/Basic/07.Dashboard.Aot) | Native AOT ASP.NET Core host running the built-in dark-mode **WJb.UI** dashboard (`app.MapWJbDashboard()`) without SignalR or Blazor state. |
-
-### `src/Articles` — Deep-Dive Companions
-
-| Project | Description |
-| :--- | :--- |
-| [`01.Interceptors.Aot`](src/Articles/01.Interceptors.Aot) | Companion project demonstrating emitted C# interceptor source files (`<EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>`). |
+| **[`src/Basic`](src/Basic)** | Core scenarios, Native AOT workers, SQL Server clustering, benchmarks, and UI dashboard. |
+| ↳ [`01.QuickStart.Console`](src/Basic/01.QuickStart.Console) | Minimal setup and in-memory job execution. |
+| ↳ [`02.NativeAot.Worker`](src/Basic/02.NativeAot.Worker) | Standalone Native AOT background worker. |
+| ↳ [`03.SqlServer.Cluster`](src/Basic/03.SqlServer.Cluster) | Multi-node durable persistence, Hybrid Mode, and atomic transactions. |
+| ↳ [`04.Benchmarks`](src/Basic/04.Benchmarks) | Performance comparison suite (AOT & JIT). |
+| ↳ [`05.CryptoProbe.Aot`](src/Basic/05.CryptoProbe.Aot) | High-throughput batch ingestion and live stream processing under AOT. |
+| ↳ [`07.Dashboard.Aot`](src/Basic/07.Dashboard.Aot) | Built-in dark-mode monitoring UI (`WJb.UI`) on Native AOT. |
+| **[`src/Patterns`](src/Patterns)** | Production recipes for pipelines, outbox clustering, DLQ recovery, and migrations. |
+| **[`src/Articles`](src/Articles)** | Companion code for technical deep-dives and compiler-generated interceptors. |
 
 ---
 
