@@ -5,12 +5,17 @@
         <Project Path="src/Patterns/02.EventProcessing/02.EventProcessing.csproj" />
         <Project Path="src/Patterns/03.Notifications/03.Notifications.csproj" />
         <Project Path="src/Patterns/04.WorkflowAutomation/04.WorkflowAutomation.csproj" />
+        <Project Path="src/Patterns/05.WebhookGateway/05.WebhookGateway.csproj" />
         <Project Path="src/Patterns/10.BulkProcessing/10.BulkProcessing.csproj" />
         <Project Path="src/Patterns/11.EtlPipelines/11.EtlPipelines.csproj" />
         <Project Path="src/Patterns/12.BackgroundCompute/12.BackgroundCompute.csproj" />
+        <Project Path="src/Patterns/13.RateLimiting/13.RateLimiting.csproj" />
         <Project Path="src/Patterns/20.SystemIntegration/20.SystemIntegration.csproj" />
         <Project Path="src/Patterns/21.ApiMonitoring/21.ApiMonitoring.csproj" />
         <Project Path="src/Patterns/22.DeviceMonitoring/22.DeviceMonitoring.csproj" />
+        <Project Path="src/Patterns/23.DbPolling/23.DbPolling.csproj" />
+        <Project Path="src/Patterns/24.FileWatcher/24.FileWatcher.csproj" />
+        <Project Path="src/Patterns/25.DynamicSchedules/25.DynamicSchedules.csproj" />
         <Project Path="src/Patterns/30.MigrateHangfire/30.MigrateHangfire.csproj" />
         <Project Path="src/Patterns/31.MigrateQuartz/31.MigrateQuartz.csproj" />
         <Project Path="src/Patterns/32.MigrateChannels/32.MigrateChannels.csproj" />
