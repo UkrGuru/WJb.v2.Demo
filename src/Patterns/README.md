@@ -10,6 +10,7 @@ Real-world architectural recipes demonstrating **WJb v2** on **.NET 10+ (C# 15)*
 * **[`02.EventProcessing`](02.EventProcessing)** — Fan out domain events (`OrderPlacedEvent`) into isolated analytics, loyalty, and webhook jobs.
 * **[`03.Notifications`](03.Notifications)** — Multi-channel user onboarding (Email → SMS) with transient failure re-queuing.
 * **[`04.WorkflowAutomation`](04.WorkflowAutomation)** — Multi-step order saga (Reserve Inventory → Charge Payment → Ship) with compensating rollback.
+* **[`05.WebhookGateway`](05.WebhookGateway)** — Validate HMAC signatures, enqueue external webhooks in ~40–70 µs (`202 Accepted`), and deduplicate retries.
 
 ---
 
@@ -18,6 +19,7 @@ Real-world architectural recipes demonstrating **WJb v2** on **.NET 10+ (C# 15)*
 * **[`10.BulkProcessing`](10.BulkProcessing)** — High-speed ingestion of 1,000+ catalog items with chained distributed cache invalidation.
 * **[`11.EtlPipelines`](11.EtlPipelines)** — Staged Extract → Transform → Load pipeline with malformed payload filtering.
 * **[`12.BackgroundCompute`](12.BackgroundCompute)** — CPU-bounded heavy report rendering with `SemaphoreSlim` throttling and cloud upload chaining.
+* **[`13.RateLimiting`](13.RateLimiting)** — Throttle outbound API calls using `TokenBucketRateLimiter` to absorb bursts without hitting `429 Too Many Requests`.
 
 ---
 
@@ -26,6 +28,9 @@ Real-world architectural recipes demonstrating **WJb v2** on **.NET 10+ (C# 15)*
 * **[`20.SystemIntegration`](20.SystemIntegration)** — Outbox-style cross-system synchronization across external ERP and CRM APIs.
 * **[`21.ApiMonitoring`](21.ApiMonitoring)** — Endpoint health probing with automated incident paging, re-verification, and auto-resolution.
 * **[`22.DeviceMonitoring`](22.DeviceMonitoring)** — Zero-allocation `readonly record struct` IoT telemetry stream with instant overheat actuator response.
+* **[`23.DbPolling`](23.DbPolling)** — Bridge legacy SQL staging tables into WJb via a non-overlapping `.EverySeconds(1)` poller and batch fan-out.
+* **[`24.FileWatcher`](24.FileWatcher)** — Deduplicate `FileSystemWatcher` events, wait for write-lock release, and archive imported files safely.
+* **[`25.DynamicSchedules`](25.DynamicSchedules)** — Drive multi-tenant recurring schedules from a database table with runtime pause, resume, and interval updates.
 
 ---
 
@@ -50,5 +55,5 @@ Run or publish any pattern in Release mode from the repository root (see each su
 
 ## Documentation & Resources
 
-* **Documentation & Guides:** [wjb.pro/docs/basic](https://wjb.pro)
-* **Architectural Patterns:** [wjb.pro/patterns](https://wjb.pro)
+* **Documentation & Guides:** [wjb.pro/docs/basic](https://wjb.pro/docs/basic)
+* **Architectural Patterns:** [wjb.pro/patterns](https://wjb.pro/patterns)
