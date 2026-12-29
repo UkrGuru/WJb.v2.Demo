@@ -56,7 +56,10 @@ To compile and run the solutions locally, you need:
 | ↳ [`03.SqlServer.Cluster`](src/Basic/03.SqlServer.Cluster) | Multi-node durable persistence, Hybrid Mode, and atomic transactions. |
 | ↳ [`04.Benchmarks`](src/Basic/04.Benchmarks) | Performance comparison suite (AOT & JIT). |
 | ↳ [`05.CryptoProbe.Aot`](src/Basic/05.CryptoProbe.Aot) | High-throughput batch ingestion and live stream processing under AOT. |
-| ↳ [`07.Dashboard.Aot`](src/Basic/07.Dashboard.Aot) | Built-in dark-mode monitoring UI (`WJb.UI`) on Native AOT. |
+| ↳ [`06.Observability.Counters`](src/Basic/06.Observability.Counters) | Live `System.Diagnostics.Metrics` (`dotnet-counters`) telemetry and opt-in `IProgress<T>` reporting. |
+| ↳ [`07.Dashboard.Aot`](src/Basic/07.Dashboard.Aot) | ASP.NET Core DI (`AddWJb`) & built-in dark-mode monitoring UI (`MapWJbDashboard`) on Native AOT. |
+| ↳ [`08.WebApiProgress`](src/Basic/08.WebApiProgress) | Native AOT-ready Minimal Web API with `IWJbClient` and real-time `IProgress<T>` polling via `.http`. |
+| ↳ [`09.BlazorDashboard`](src/Basic/09.BlazorDashboard) | Blazor Server (`InteractiveServer`) integration driving a 3-step workflow with live progress and date filtering. |
 | **[`src/Patterns`](src/Patterns)** | Production recipes for pipelines, outbox clustering, DLQ recovery, and migrations. |
 | **[`src/Articles`](src/Articles)** | Companion code for technical deep-dives and compiler-generated interceptors. |
 

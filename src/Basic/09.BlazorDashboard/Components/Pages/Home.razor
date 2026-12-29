@@ -1,0 +1,196 @@
+﻿@page "/"
+@implements IDisposable
+@inject IWJbClient Client
+@inject IWJbHost Host
+@inject JobTracker Tracker
+
+<div class="container py-4">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
+        <div>
+            <h1 class="h3 fw-bold mb-1">WJb v2 — Blazor Job Monitor</h1>
+            <p class="text-muted small mb-0">
+                Direct <code>IWJbClient</code> &amp; <code>IWJbHost</code> injection without extra UI packages ·
+                <a href="/wjb" target="_blank">Open built-in WJb.UI (/wjb) →</a>
+            </p>
+        </div>
+
+        <div class="d-flex gap-2 align-items-center">
+            <div class="text-end">
+                <button class="btn btn-success" @onclick="() => EnqueueDemoAsync(simulateFailure: false)">
+                    ▶ Run Demo Workflow
+                </button>
+                <div class="text-muted" style="font-size: 0.72rem;">Import Customers → Generate Report → Send Email</div>
+            </div>
+            <button class="btn btn-outline-danger align-self-start" @onclick="() => EnqueueDemoAsync(simulateFailure: true)">
+                ⚠ Simulate Failure (DLQ)
+            </button>
+        </div>
+
+    </div>
+
+    <!-- Live WJbHostSnapshot Counters -->
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-md-3">
+            <div class="card shadow-sm border-0">
+                <div class="card-body">
+                    <div class="text-muted small">Enqueued</div>
+                    <div class="h4 fw-bold mb-0">@_snapshot.Enqueued</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="card shadow-sm border-0">
+                <div class="card-body">
+                    <div class="text-muted small">Completed</div>
+                    <div class="h4 fw-bold text-success mb-0">@_snapshot.Completed</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="card shadow-sm border-0">
+                <div class="card-body">
+                    <div class="text-muted small">Active</div>
+                    <div class="h4 fw-bold text-primary mb-0">@_snapshot.Active</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="card shadow-sm border-0">
+                <div class="card-body">
+                    <div class="text-muted small">DLQ Failed</div>
+                    <div class="h4 fw-bold text-danger mb-0">@_failedItems.Length</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Date Filter & Job Progress Cards -->
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h2 class="h5 fw-bold mb-0">Tracked Runs (@_filteredRuns.Count)</h2>
+        <div class="d-flex align-items-center gap-2">
+            <label class="small text-muted mb-0">Date (UTC):</label>
+            <InputDate class="form-control form-control-sm" style="width: 160px;" @bind-Value="_selectedDate" @bind-Value:after="RefreshStateAsync" />
+        </div>
+    </div>
+
+    @if (_filteredRuns.Count == 0)
+    {
+        <div class="alert alert-secondary">No jobs recorded for @_selectedDate.ToString("yyyy-MM-dd"). Click <strong>Run Import Job</strong> above.</div>
+    }
+    else
+    {
+        <div class="row g-3 mb-4">
+            @foreach (var run in _filteredRuns)
+            {
+                var badgeClass = run.Status switch
+                {
+                    "Completed" => "bg-success",
+                    "Failed" => "bg-danger",
+                    _ => "bg-primary"
+                };
+
+                <div class="col-md-4">
+                    <div class="card h-100 shadow-sm">
+                        <div class="card-body">
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <span class="fw-semibold">@run.Name</span>
+                                <span class="badge @badgeClass">@run.Status</span>
+                            </div>
+
+                            <div class="progress mb-2" style="height: 10px;">
+                                <div class="progress-bar @badgeClass" style="width: @run.Percent%"></div>
+                            </div>
+
+                            <div class="small text-muted mb-1">@run.Message (@run.Percent%)</div>
+                            <div class="small text-secondary">
+                                Started: @run.StartedUtc.ToString("HH:mm:ss") UTC
+                                @if (run.FinishedUtc is not null)
+                                {
+                                    <span>→ @run.FinishedUtc.Value.ToString("HH:mm:ss") UTC</span>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+
+    <!-- Dead-Letter Queue (IWJbAdmin) -->
+    @if (_failedItems.Length > 0)
+    {
+        <div class="card border-danger shadow-sm">
+            <div class="card-header bg-danger text-white d-flex justify-content-between align-items-center">
+                <span class="fw-semibold">Dead-Letter Queue (@_failedItems.Length)</span>
+                <div class="d-flex gap-2">
+                    <button class="btn btn-sm btn-light" @onclick="RequeueAllAsync">↻ Requeue All</button>
+                    <button class="btn btn-sm btn-outline-light" @onclick="PurgeAllAsync">🗑 Purge</button>
+                </div>
+            </div>
+            <ul class="list-group list-group-flush">
+                @foreach (var item in _failedItems)
+                {
+                    <li class="list-group-item small d-flex justify-content-between">
+                        <span><strong>@nameof(ImportCustomersInput) (#@item.SequenceId)</strong>: @item.ErrorMessage</span>
+                        <span class="text-muted">Attempts: @item.AttemptCount</span>
+                    </li>
+                }
+            </ul>
+        </div>
+    }
+</div>
+
+@code {
+    private DateOnly _selectedDate = DateOnly.FromDateTime(DateTime.UtcNow);
+    private WJbHostSnapshot _snapshot = new(0, 0, 0, 0, []);
+    private IReadOnlyList<TrackedJobRun> _filteredRuns = [];
+    private FailedJobInfo[] _failedItems = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        Tracker.OnChanged += HandleTrackerChanged;
+        await RefreshStateAsync();
+    }
+
+    private async Task EnqueueDemoAsync(bool simulateFailure)
+    {
+        var runId = Tracker.TrackStarted("import-customers");
+        await Client.EnqueueAsync(new ImportCustomersInput("CRM", runId, simulateFailure));
+        await RefreshStateAsync();
+    }
+
+    private async Task RequeueAllAsync()
+    {
+        await Host.Admin.RequeueFailedAsync<ImportCustomersInput>();
+        await Task.Delay(100);
+        await RefreshStateAsync();
+    }
+
+    private async Task PurgeAllAsync()
+    {
+        await Host.Admin.PurgeFailedAsync<ImportCustomersInput>();
+        await RefreshStateAsync();
+    }
+
+    private void HandleTrackerChanged()
+    {
+        _ = InvokeAsync(() =>
+        {
+            _snapshot = Host.GetSnapshot();
+            _filteredRuns = Tracker.GetByDate(_selectedDate);
+            StateHasChanged();
+        });
+    }
+
+
+    private async Task RefreshStateAsync()
+    {
+        _snapshot = Host.GetSnapshot();
+        _filteredRuns = Tracker.GetByDate(_selectedDate);
+        _failedItems = await Host.Admin.GetFailedAsync<ImportCustomersInput>(limit: 20);
+        await InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose()
+        => Tracker.OnChanged -= HandleTrackerChanged;
+}
