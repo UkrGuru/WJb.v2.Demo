@@ -1,0 +1,16 @@
+﻿@host = http://localhost:5102
+
+###
+# 1. Create background job (returns 202 Accepted + jobId)
+POST {{host}}/jobs
+Accept: application/json
+
+###
+# 2. Poll all jobs & live progress (0% -> 100% -> Done)
+GET {{host}}/jobs
+Accept: application/json
+
+###
+# 3. Inspect built-in WJb v2 JSON status snapshot
+GET {{host}}/wjb/api/status
+Accept: application/json

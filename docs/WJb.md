@@ -16,9 +16,9 @@ Powered by Roslyn Source Generators and C# Interceptors — zero runtime reflect
 
 | Package | Description | Dependencies |
 | :--- | :--- | :--- |
-| **`WJb`** | Core runtime, scheduler, channels, and bundled Roslyn Source Generator | **None** (Pure .NET 10+ BCL) |
+| **`WJb`** | Core runtime (`IWJbClient`, `IWJbHost`, `WJbHost`, `WJbApp`), scheduler, channels, and bundled Roslyn Source Generator | **None** (Pure .NET 10+ BCL) |
 | **`WJb.SqlServer`** | Durable SQL Server storage provider with atomic lease fencing tokens, atomic continuations, and batching | `WJb`, `Microsoft.Data.SqlClient` |
-| **`WJb.UI`** | Lightweight embedded Admin Dashboard, live pause/resume/trigger controls, DLQ recovery & Native AOT JSON endpoints | `WJb` |
+| **`WJb.UI`** | ASP.NET Core / Generic Host DI integration (`AddWJb`), lightweight embedded Admin Dashboard (`MapWJbDashboard`), DLQ recovery & Native AOT JSON endpoints | `WJb` |
 
 ## Quick Start
 
@@ -28,7 +28,7 @@ dotnet add package WJb
 
 ### 1. Minimal App (`WJbApp` — Run & Exit When Idle)
 
-Ideal for console utilities, batch processors, CLI tools, and compile-time workflows — `RunAsync()` executes all enqueued jobs, declarative return-based continuations, and scheduled retries, then exits automatically once idle:
+Ideal for console utilities, batch processors, CLI tools, and compile-time workflows — `WJbApp` implements `IWJbClient` and `RunAsync()` executes all enqueued jobs, declarative return-based continuations, and scheduled retries, then exits automatically once idle:
 
 ```csharp
 using WJb;
@@ -57,7 +57,7 @@ await app.RunAsync();
 
 ### 2. Long-Running Background Host (`WJbHost` — Cron, Intervals & Batching)
 
-For background services and daemons running recurring schedules alongside high-throughput queues:
+For background services and daemons running recurring schedules alongside high-throughput queues, `Admin` operations, and live snapshots:
 
 ```csharp
 using WJb;
@@ -66,40 +66,78 @@ public readonly record struct OrderCreated(long OrderId, decimal Amount);
 
 await using var host = WJbHost.Create(builder =>
 {
-    // High-throughput payload handler
+    // High-throughput payload handler with unified retry and concurrency policies
     builder.Map<OrderCreated>(static (OrderCreated order) =>
     {
         Console.WriteLine($"Processing order #{order.OrderId} for {order.Amount:C}");
-    });
+    })
+    .WithRetry(maxRetries: 3, delay: TimeSpan.FromSeconds(2), exponentialBackoff: true)
+    .MaxConcurrency(4);
 
     // Recurring scheduled job (interval)
-    builder.Schedule("cleanup-cache", TimeSpan.FromMinutes(5), static () =>
+    builder.Schedule(static () =>
     {
         Console.WriteLine("Cache cleaned.");
-    });
+    })
+    .EveryMinutes(5);
 
     // 5-field UTC Cron schedule with retries and concurrency limit
-    builder.Schedule("daily-report", static (_, _) =>
+    builder.Schedule(static () =>
     {
         Console.WriteLine("Generating UTC report...");
-        return ValueTask.FromResult(ActionResult.Success());
     })
     .MaxConcurrency(1)
-    .Retry(count: 3, delay: TimeSpan.FromSeconds(5))
+    .WithRetry(maxRetries: 3, delay: TimeSpan.FromSeconds(5))
     .Cron("0 3 * * *");
 });
 
 await host.StartAsync();
 
-// Single or high-throughput batch enqueue
-await host.EnqueueAsync(new OrderCreated(1001, 49.90m));
-await host.EnqueueBatchAsync(
+// Pass IWJbClient to application services for clean job dispatching
+IWJbClient client = host;
+await client.EnqueueAsync(new OrderCreated(1001, 49.90m));
+await client.EnqueueBatchAsync(
 [
     new OrderCreated(1002, 19.00m),
     new OrderCreated(1003, 99.50m)
 ]);
 
 await host.StopAsync();
+```
+
+### 3. ASP.NET Core & Generic Host Integration (`AddWJb` + `MapWJbDashboard`)
+
+```bash
+dotnet add package WJb.UI
+```
+
+```csharp
+using WJb;
+using WJb.UI;
+
+var builder = WebApplication.CreateSlimBuilder(args);
+
+// Registers IWJbHost, IWJbClient, automatic DI parameter resolution, and lifecycle IHostedService
+builder.Services.AddWJb(wjb =>
+{
+    wjb.Map<OrderCreated>((OrderCreated order) =>
+    {
+        Console.WriteLine($"Order #{order.OrderId} queued via Minimal API");
+    });
+});
+
+var app = builder.Build();
+
+app.MapPost("/orders", async (OrderCreated order, IWJbClient jobs, CancellationToken ct) =>
+{
+    await jobs.EnqueueAsync(order, ct);
+    return Results.Accepted();
+});
+
+// Resolves IWJbHost from DI automatically
+app.MapWJbDashboard("/wjb");
+
+await app.RunAsync();
 ```
 
 ## Delivery & Persistence Modes
@@ -148,6 +186,7 @@ Scheduler / MappedJobChannel
                                         ▼
                                   NextRunTicks
 ```
+
 ---
 
 ## Observability & Progress Reporting
@@ -212,11 +251,14 @@ Throughput : ~4,150,000 – 4,277,941 jobs/sec
 
 ## Quality & Roadmap
 
-* **Test Suite:** 221 passing xUnit v3 tests (193 core/workflow/UI tests + 28 SQL Server integration, durable workflow, atomic continuation, concurrency, admin triage, lease heartbeat, and Native AOT packaging tests).
+* **Test Suite:** 258 passing xUnit v3 tests (230 core/workflow/UI/hosting tests + 28 SQL Server integration, durable workflow, atomic continuation, concurrency, admin triage, lease heartbeat, and Native AOT packaging tests).
 
 ### Completed in v2.0.0
 - [x] Core Runtime (Scheduler, Dispatcher, RunQueue, WorkerPool, RetryScheduler)
-- [x] Minimal Console & Workflow API (`WJbApp` with auto-exit on idle and `.WithRetry(...)`)
+- [x] Minimal Console & Workflow API (`WJbApp` implementing `IWJbClient` with auto-exit on idle)
+- [x] Full Host & Client Separation (`IWJbClient` for clean job dispatching, `IWJbHost` for lifecycle, `Admin`, and `GetSnapshot()`)
+- [x] Unified `.WithRetry(...)` and `.MaxConcurrency(...)` policies across both `Map<T>` and `Schedule`
+- [x] ASP.NET Core & Generic Host DI Integration (`services.AddWJb(...)` + `app.MapWJbDashboard()`)
 - [x] Compile-Time Workflows, Conditional Stopping (`TNext?`), Branching & Parallel Fan-Out (`(T1?, T2?, ...)`)
 - [x] Flat Structure-of-Arrays (SoA) `JobStateTable`
 - [x] Zero-Allocation 5-Field UTC Cron Scheduling & Fluent `ScheduleBuilder` Validation
@@ -236,5 +278,5 @@ Throughput : ~4,150,000 – 4,277,941 jobs/sec
 
 ### What's New
 - **Zero-Dependency Core (`WJb`):** Built strictly on the .NET 10+ BCL with bundled Roslyn Source Generators and compile-time interceptors (`Map<T>`, `Schedule`) — zero runtime reflection and zero assembly scanning.
-- **Minimalist `WJbApp` & Full `WJbHost`:** Use `WJbApp` for instant console/script execution that drains and exits automatically, or `WJbHost` for long-running background workers.
+- **Clean Client / Host Separation (`IWJbClient` & `IWJbHost`):** Inject `IWJbClient` into services and endpoints for safe job dispatching, use `WJbApp` for instant console/script execution, or use `WJbHost` / `services.AddWJb(...)` for long-running production workers.
 - **Compile-Time Workflows, Branching & Fan-Out:** Return `TNext` to chain steps with zero closures, return `null` (`TNext?`) to halt cleanly, or return a value tuple `(T1?, T2?, ...)` for saga compensation branching and parallel fan-out—unrolled at compile time with zero boxing.

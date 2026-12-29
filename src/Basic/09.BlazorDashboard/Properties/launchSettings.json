@@ -1,0 +1,12 @@
+{
+  "profiles": {
+    "09.BlazorDashboard": {
+      "commandName": "Project",
+      "launchBrowser": true,
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development"
+      },
+      "applicationUrl": "https://localhost:57847;http://localhost:57848"
+    }
+  }
+}

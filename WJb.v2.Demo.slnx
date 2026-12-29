@@ -35,6 +35,8 @@
         <Project Path="src/Basic/05.CryptoProbe.Aot/05.CryptoProbe.Aot.csproj" />
         <Project Path="src/Basic/06.Observability.Counters/06.Observability.Counters.csproj" />
         <Project Path="src/Basic/07.Dashboard.Aot/07.Dashboard.Aot.csproj" />
+        <Project Path="src/Basic/08.WebApiProgress/08.WebApiProgress.csproj" />
+        <Project Path="src/Basic/09.BlazorDashboard/09.BlazorDashboard.csproj" />
     </Folder>
     <Folder Name="/Solution Items/">
         <File Path="README.md" />
