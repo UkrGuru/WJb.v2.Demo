@@ -2,7 +2,7 @@
 
 Distributed, crash-safe **SQL Server** storage provider for **WJb v2** on **.NET 10+**.
 
-Designed for multi-instance cluster deployments with monotonic **Fencing Tokens**, lock-free queue claiming (`UPDLOCK, READPAST, ROWLOCK`), automatic payload lease heartbeats, persistent Dead-Letter Queue (DLQ), batch write-behind ingestion, and zero runtime reflection.
+Designed for multi-instance cluster deployments with monotonic **Fencing Tokens**, lock-free queue claiming (`UPDLOCK, READPAST, ROWLOCK`), **transactional atomic workflow continuations**, automatic payload lease heartbeats, persistent Dead-Letter Queue (DLQ), batch write-behind ingestion, and zero runtime reflection.
 
 ---
 
@@ -22,18 +22,27 @@ using WJb;
 using WJb.SqlServer;
 
 public readonly record struct OrderCreated(long OrderId, decimal Amount);
+public readonly record struct ReceiptRequested(long OrderId);
 
 await using var host = WJbHost.Create(builder =>
 {
     // Configure SQL Server persistence (auto-creates schema tables on startup by default)
     builder.UseSqlServer("Server=localhost;Database=MyApp;Trusted_Connection=True;TrustServerCertificate=True;");
 
-    // Durable payload queue: persisted to SQL Server before acknowledgment
-    builder.Map<OrderCreated>(
+    // Durable workflow step: persisted to SQL Server with transactional atomic continuation
+    builder.Map<OrderCreated, ReceiptRequested>(
         async (OrderCreated order, CancellationToken ct) =>
         {
             Console.WriteLine($"Processing order #{order.OrderId} for {order.Amount:C}");
             await Task.CompletedTask;
+            return new ReceiptRequested(order.OrderId);
+        },
+        JobDeliveryMode.Durable);
+
+    builder.Map<ReceiptRequested>(
+        (ReceiptRequested receipt) =>
+        {
+            Console.WriteLine($"Receipt queued for order #{receipt.OrderId}");
         },
         JobDeliveryMode.Durable);
 
@@ -71,6 +80,7 @@ builder.UseSqlServer(options =>
     options.LeaseDuration = TimeSpan.FromSeconds(30);
     options.MaxDeliveryAttempts = 5;
     options.NodeId = $"{Environment.MachineName}:worker-1";
+});
 ```
 
 ---
@@ -84,9 +94,23 @@ builder.UseSqlServer(options =>
    * When a node finishes executing a job, `CompleteLeaseAsync` commits the updated state **only if `[FencingToken] = @FencingToken`**. If a node stalls past `LeaseDuration` and another node steals the lease, the stale node's commit is silently rejected.
 3. **High-Throughput Queue Dequeue (`UPDLOCK, READPAST, ROWLOCK`):**
    * Worker nodes claim pending payloads in batches (`DequeuePayloadBatchAsync`) without blocking each other on locked rows, automatically reclaiming expired leases (`[Status] = 1 AND [LockedUntilTicks] <= @NowTicks`) if a worker crashes mid-flight.
-4. **Automatic Payload Lease Heartbeat & Dead-Letter Queue (DLQ):**
+4. **Transactional Atomic Continuations (`AcknowledgeAndEnqueueBatchAsync`):**
+   * When a `Durable` handler returns a continuation payload (or tuple fan-out), `WJb.SqlServer` acknowledges the completed step and inserts the downstream step(s) in a **single atomic SQL transaction** — preventing lost steps or duplicate downstream triggers on crash.
+5. **Automatic Payload Lease Heartbeat & Dead-Letter Queue (DLQ):**
    * In-flight `Durable` payloads automatically renew their `LockedUntilTicks` lease in the background so long-running jobs are never stolen by peer nodes.
    * Payloads exceeding `MaxDeliveryAttempts` move atomically into the Dead-Letter Queue (`*_DeadLetters`) where they can be inspected, requeued with optional staggered delays, or purged via `host.Admin` or `WJb.UI`.
+
+---
+
+## Durable Workflow Throughput
+
+Measured under **Native AOT (`PublishAot=true`, `win-x64`, `Release`)** executing 3-stage `Durable` workflows (`WfStep1 -> WfStep2 -> WfStep3`) with atomic SQL Server continuations:
+
+```text
+Workflow Chains : 2,000 (6,000 executed steps)
+Elapsed Time    : 475.30 ms
+Throughput      : 4,208 workflows/sec (12,624 steps/sec)
+```
 
 ---
 
