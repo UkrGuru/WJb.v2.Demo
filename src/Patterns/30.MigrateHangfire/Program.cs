@@ -1,27 +1,29 @@
 ﻿using WJb;
 
-// 1. Create the WJb engine (In-Memory by default; swap to SQL Server with zero handler changes)
-await using var app = WJbApp.Create();
-
 var emailService = new EmailService();
 
-// 2. Map strongly-typed payload to a handler (bound at compile time via Source Generators)
-app.Map<SendReceiptJob>(async (SendReceiptJob job, CancellationToken ct) =>
+// 1. Create the WJb host (In-Memory by default; swap to SQL Server with zero handler changes)
+await using var host = WJbHost.Create(wjb =>
 {
-    await emailService.SendReceiptAsync(job.OrderId, job.Email, ct);
-})
-.WithRetry(maxRetries: 3, delay: TimeSpan.FromSeconds(5), exponentialBackoff: true);
+    // 2. Map strongly-typed payload to a handler (bound at compile time via Source Generators)
+    wjb.Map<SendReceiptJob>(async (SendReceiptJob job, CancellationToken ct) =>
+    {
+        await emailService.SendReceiptAsync(job.OrderId, job.Email, ct);
+    })
+    .WithRetry(maxRetries: 3, delay: TimeSpan.FromSeconds(5), exponentialBackoff: true);
+});
+
+await host.StartAsync();
 
 // 3. Enqueue jobs with zero reflection and minimal allocations
 var orderId = Guid.NewGuid();
-await app.EnqueueAsync(new SendReceiptJob(orderId, "customer@example.com"));
+await host.EnqueueAsync(new SendReceiptJob(orderId, "customer@example.com"));
 
-// 4. Run the background worker loop (stops gracefully on Ctrl+C / cancellation)
-using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(2));
-await app.RunAsync(cts.Token);
+await Task.Delay(TimeSpan.FromMilliseconds(300));
+await host.StopAsync();
 
 // Optional: Inspect Dead-Letter Queue (DLQ) for jobs that exhausted all retries
-var failed = await app.Admin.GetFailedAsync<SendReceiptJob>();
+var failed = await host.Admin.GetFailedAsync<SendReceiptJob>();
 Console.WriteLine($"Failed jobs in DLQ: {failed.Length}");
 
 // --- Strongly-Typed Payload & Service ---

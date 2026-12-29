@@ -1,4 +1,5 @@
 ﻿using System.Diagnostics;
+using System.Net;
 using WJb;
 using WJb.UI;
 
@@ -13,9 +14,8 @@ internal static class Program
         var builder = WebApplication.CreateSlimBuilder(args);
         builder.WebHost.UseUrls("http://127.0.0.1:5080");
 
-        var app = builder.Build();
-
-        await using var wjbHost = WJbHost.Create(wjb =>
+        // Registers IWJbHost, IWJbClient, automatic DI resolution, and managed IHostedService lifecycle
+        builder.Services.AddWJb(wjb =>
         {
             // wjb.UseMemoryStorage();
 
@@ -39,24 +39,26 @@ internal static class Program
             });
         });
 
-        await wjbHost.StartAsync();
+        var app = builder.Build();
 
-        // Mount Native AOT Admin Dashboard UI + JSON Admin API endpoints
-        app.MapWJbDashboard(wjbHost, "/wjb");
+        // Mount Native AOT Admin Dashboard UI + JSON Admin API endpoints (resolves IWJbHost from DI)
+        app.MapWJbDashboard("/wjb");
+
         app.MapGet("/", static context =>
         {
             context.Response.Redirect("/wjb");
             return Task.CompletedTask;
         });
 
-        // Enqueue successful payloads + 2 failing payloads to populate Live Metrics & DLQ immediately
+        // Resolve IWJbClient from DI to enqueue initial demo payloads
+        var jobs = app.Services.GetRequiredService<IWJbClient>();
         for (var i = 1001; i <= 1015; i++)
         {
-            await wjbHost.EnqueueAsync(new OrderWebhookJob(i, $"Customer-{i}"));
+            await jobs.EnqueueAsync(new OrderWebhookJob(i, $"Customer-{i}"));
         }
 
-        await wjbHost.EnqueueAsync(new OrderWebhookJob(9001, "VIP-Client-A", SimulateFailure: true));
-        await wjbHost.EnqueueAsync(new OrderWebhookJob(9002, "VIP-Client-B", SimulateFailure: true));
+        await jobs.EnqueueAsync(new OrderWebhookJob(9001, "VIP-Client-A", SimulateFailure: true));
+        await jobs.EnqueueAsync(new OrderWebhookJob(9002, "VIP-Client-B", SimulateFailure: true));
 
         var bootMs = Stopwatch.GetElapsedTime(startTs).TotalMilliseconds;
         var baseUrl = "http://127.0.0.1" + ":5080";
@@ -68,6 +70,5 @@ internal static class Program
         Console.WriteLine("Press Ctrl+C to stop...");
 
         await app.RunAsync();
-        await wjbHost.StopAsync();
     }
 }

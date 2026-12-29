@@ -11,7 +11,7 @@ await using var host = WJbHost.Create(wjb =>
         await cleanupService.PurgeExpiredTokensAsync(ct);
     })
     .MaxConcurrency(1)
-    .Retry(count: 2, delay: TimeSpan.FromSeconds(10))
+    .WithRetry(maxRetries: 2, delay: TimeSpan.FromSeconds(10))
     .Cron("0 * * * *");
 
     // Fixed-interval schedule (runs every 5 seconds for quick demo verification)

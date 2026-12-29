@@ -1,6 +1,6 @@
 # 07. Native AOT Admin Dashboard (`WJb.UI`)
 
-Demonstrates **`WJb.UI`** running inside a Native AOT ASP.NET Core `WebApplication.CreateSlimBuilder` host (`<PublishAot>true</PublishAot>`) with zero Blazor Server state, zero reflection, and full **`IWJbAdmin`** operational controls.
+Demonstrates **`WJb.UI`** running inside a Native AOT ASP.NET Core `WebApplication.CreateSlimBuilder` host (`<PublishAot>true</PublishAot>`) using **`services.AddWJb(...)`**, **`IWJbClient`** injection, and **`app.MapWJbDashboard("/wjb")`** with zero Blazor Server state, zero reflection, and full **`IWJbAdmin`** operational controls.
 
 ## Run or Publish (Native AOT)
 
@@ -15,10 +15,11 @@ dotnet publish -c Release -r win-x64 -o ./publish/dashboard
 ./publish/dashboard/07.Dashboard.Aot.exe
 ```
 
-Open **`http://127.0.0.1:5080/wjb`** in your browser to inspect live counters, pause/resume jobs, trigger scheduled tasks on demand, and manage the Dead-Letter Queue (DLQ).
+Open **`http://127.0.0`** in your browser to inspect live counters, pause/resume jobs, trigger scheduled tasks on demand, and manage the Dead-Letter Queue (DLQ).
 
 ## Features Demonstrated
 
+* **Native ASP.NET Core DI & Hosting (`services.AddWJb` & `IWJbClient`):** Registers `IWJbHost`, `IWJbClient`, automatic service injection, and managed `IHostedService` lifecycle in a single call, with parameterless `app.MapWJbDashboard("/wjb")` mounting.
 * **Live Telemetry Cards:** Real-time `Enqueued`, `Completed`, `Pending Queue`, `DLQ Failed`, and `Active Workers` counters with 2-second auto-refresh.
 * **Job Lifecycle Controls (`IWJbAdmin`):**
   * **Pause / Resume:** Dynamically halt or resume execution for individual jobs without restarting the host.
