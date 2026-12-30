@@ -1,0 +1,225 @@
+﻿@page "/"
+@using System.Net.Http.Json
+@using CatToMoon.Client.Pwa.Services
+@using CatToMoon.Shared.Models
+@inject HttpClient Http
+@inject IndexedDbCommandQueue OfflineQueue
+@implements IDisposable
+
+<PageTitle>Cat-to-Moon Mission Control (WJb v2 Demo)</PageTitle>
+
+<div style="max-width: 760px; margin: 2rem auto; font-family: system-ui, sans-serif;">
+    <div style="display: flex; justify-content: space-between; align-items: center;">
+        <h1>🚀 Cat-to-Moon Mission Control</h1>
+        <a href="/wjb" target="_blank" style="padding: 8px 14px; background: #1e293b; color: #fff; text-decoration: none; border-radius: 6px;">
+            Open WJb v2 Dashboard ↗
+        </a>
+    </div>
+
+    <div style="margin: 1rem 0; padding: 1rem; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px;">
+        <label>
+            <input type="checkbox" @bind="SimulateOffline" @bind:after="OnConnectivityChangedAsync" />
+            <strong>Simulate Offline Mode</strong> (Buffer commands in browser IndexedDB)
+        </label>
+        @if (_pendingOfflineCount > 0)
+        {
+            <span style="margin-left: 12px; color: #b45309; font-weight: bold;">
+                📦 Queued in IndexedDB: @_pendingOfflineCount
+            </span>
+        }
+    </div>
+
+    @if (_telemetry is null)
+    {
+        <div style="display: flex; gap: 10px; margin-top: 1.5rem;">
+            <input @bind="_catName" placeholder="Cat name (e.g. Barsik)" style="padding: 10px; flex: 1; border-radius: 6px; border: 1px solid #94a3b8;" />
+            <button @onclick="StartMissionAsync" style="padding: 10px 20px; background: #2563eb; color: white; border: none; border-radius: 6px; cursor: pointer;">
+                Launch Cat to Moon
+            </button>
+        </div>
+    }
+    else
+    {
+        var t = _telemetry.Value;
+        bool isCompleted = t.Phase is MissionPhase.LandedSafely or MissionPhase.EmergencyAbort;
+
+        <div style="padding: 1.5rem; border: 2px solid #334155; border-radius: 10px; background: #0f172a; color: #f8fafc;">
+            <div style="display: flex; justify-content: space-between; align-items: flex-start;">
+                <h2 style="margin: 0;">Astronaut: @t.CatName</h2>
+                <span style="padding: 4px 12px; background: @(isCompleted ? "#16a34a" : "#3b82f6"); border-radius: 6px; font-weight: 600;">
+                    Phase: @t.Phase
+                </span>
+            </div>
+
+            <p style="font-size: 1.1rem; color: #38bdf8; min-height: 2.5rem; margin-top: 1rem;">@t.LastEventLog</p>
+
+            <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 1rem 0; text-align: center;">
+                <div style="background: #1e293b; padding: 10px; border-radius: 6px;">⛽ Fuel<br /><strong>@t.FuelPercent%</strong></div>
+                <div style="background: #1e293b; padding: 10px; border-radius: 6px;">🫧 Oxygen<br /><strong>@t.OxygenPercent%</strong></div>
+                <div style="background: #1e293b; padding: 10px; border-radius: 6px;">☄️ Chaos Survived<br /><strong>@t.ChaosEventsSurvived</strong></div>
+                <div style="background: #1e293b; padding: 10px; border-radius: 6px;">⚡ Crash Recoveries<br /><strong>@t.WorkerRestartsSurvived</strong></div>
+            </div>
+
+            @if (isCompleted)
+            {
+                <div style="margin-top: 1.25rem; display: flex; justify-content: flex-end;">
+                    <button @onclick="ResetMission" style="padding: 10px 20px; background: #2563eb; color: white; border: none; border-radius: 6px; font-weight: 600; cursor: pointer;">
+                        🚀 Launch Another Cat
+                    </button>
+                </div>
+            }
+            else
+            {
+                <div style="display: flex; flex-wrap: wrap; gap: 10px; margin-top: 1rem;">
+                    <button @onclick="() => SendCommandAsync(CommandType.TriggerMeteorite)" style="padding: 8px 14px; background: #d97706; color: white; border: none; border-radius: 6px; cursor: pointer;">
+                        ☄️ Trigger Meteorite
+                    </button>
+                    <button @onclick="() => SendCommandAsync(CommandType.BoostThrusters)" style="padding: 8px 14px; background: #059669; color: white; border: none; border-radius: 6px; cursor: pointer;">
+                        🔥 Refuel (+20%)
+                    </button>
+                    <button @onclick="() => SendCommandAsync(CommandType.EmergencyOxygenPatch)" style="padding: 8px 14px; background: #0284c7; color: white; border: none; border-radius: 6px; cursor: pointer;">
+                        🫧 O2 Patch (+25%)
+                    </button>
+                    <button @onclick="() => SendCommandAsync(CommandType.KillWorkerProcess)" style="padding: 8px 14px; background: #dc2626; color: white; border: none; border-radius: 6px; cursor: pointer;">
+                        💀 Kill Worker Process
+                    </button>
+                </div>
+            }
+        </div>
+    }
+
+</div>
+
+@code {
+    private string _catName = "Barsik";
+    private MissionTelemetry? _telemetry;
+    private bool SimulateOffline { get; set; }
+    private int _pendingOfflineCount;
+    private PeriodicTimer? _pollTimer;
+    private CancellationTokenSource? _cts;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var queued = await OfflineQueue.GetAllAsync();
+        _pendingOfflineCount = queued.Count;
+
+        try
+        {
+            var latest = await Http.GetFromJsonAsync("/api/missions/latest", MissionJsonContext.Default.MissionTelemetry);
+            if (latest != default)
+            {
+                _telemetry = latest;
+                if (_telemetry.Value.Phase is not (MissionPhase.LandedSafely or MissionPhase.EmergencyAbort))
+                {
+                    StartPolling();
+                }
+            }
+        }
+        catch
+        {
+            // No active missions yet
+        }
+    }
+
+
+    private async Task StartMissionAsync()
+    {
+        var req = new StartMissionRequest(_catName);
+        var response = await Http.PostAsJsonAsync("/api/missions/start", req, MissionJsonContext.Default.StartMissionRequest);
+        if (response.IsSuccessStatusCode)
+        {
+            _telemetry = await response.Content.ReadFromJsonAsync(MissionJsonContext.Default.MissionTelemetry);
+            StartPolling();
+        }
+    }
+
+    private async Task SendCommandAsync(CommandType type)
+    {
+        if (_telemetry is null) return;
+
+        var cmd = new OfflineCommandDto(Guid.NewGuid(), _telemetry.Value.MissionId, type, DateTimeOffset.UtcNow);
+        await OfflineQueue.EnqueueAsync(cmd);
+
+        var queued = await OfflineQueue.GetAllAsync();
+        _pendingOfflineCount = queued.Count;
+
+        if (!SimulateOffline)
+        {
+            await FlushQueueAsync();
+        }
+    }
+
+    private async Task OnConnectivityChangedAsync()
+    {
+        if (!SimulateOffline && _pendingOfflineCount > 0)
+        {
+            await FlushQueueAsync();
+        }
+    }
+
+    private async Task FlushQueueAsync()
+    {
+        var queued = await OfflineQueue.GetAllAsync();
+        if (queued.Count == 0) return;
+
+        try
+        {
+            var res = await Http.PostAsJsonAsync("/api/missions/sync-commands", queued, MissionJsonContext.Default.ListOfflineCommandDto);
+            if (res.IsSuccessStatusCode)
+            {
+                await OfflineQueue.ClearAsync();
+                _pendingOfflineCount = 0;
+            }
+        }
+        catch
+        {
+            // Network still unreachable; keep commands safely in IndexedDB
+        }
+    }
+
+    private void StartPolling()
+    {
+        _cts?.Cancel();
+        _cts = new CancellationTokenSource();
+        _pollTimer = new PeriodicTimer(TimeSpan.FromMilliseconds(800));
+
+        _ = Task.Run(async () =>
+        {
+            while (await _pollTimer.WaitForNextTickAsync(_cts.Token))
+            {
+                if (SimulateOffline || _telemetry is null) continue;
+
+                try
+                {
+                    var latest = await Http.GetFromJsonAsync(
+                        $"/api/missions/{_telemetry.Value.MissionId}",
+                        MissionJsonContext.Default.MissionTelemetry,
+                        _cts.Token);
+
+                    if (latest != default)
+                    {
+                        _telemetry = latest;
+                        await InvokeAsync(StateHasChanged);
+                    }
+                }
+                catch
+                {
+                    // Worker might be restarting right after KillWorkerProcess; keep polling smoothly
+                }
+            }
+        });
+    }
+
+    private void ResetMission()
+    {
+        _cts?.Cancel();
+        _telemetry = null;
+    }
+
+    public void Dispose()
+    {
+        _cts?.Cancel();
+        _pollTimer?.Dispose();
+        _cts?.Dispose();
+    }
+}

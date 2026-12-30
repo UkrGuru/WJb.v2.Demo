@@ -1,0 +1,12 @@
+{
+  "profiles": {
+    "CatToMoon.Server": {
+      "commandName": "Project",
+      "launchBrowser": true,
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development"
+      },
+      "applicationUrl": "https://localhost:52559;http://localhost:52560"
+    }
+  }
+}

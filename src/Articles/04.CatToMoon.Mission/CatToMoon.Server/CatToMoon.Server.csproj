@@ -1,0 +1,21 @@
+﻿<Project Sdk="Microsoft.NET.Sdk.Web">
+
+    <PropertyGroup>
+        <TargetFrameworks></TargetFrameworks>
+        <TargetFramework>net11.0</TargetFramework>
+        <Nullable>enable</Nullable>
+        <ImplicitUsings>enable</ImplicitUsings>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.Server" Version="11.0.1" />
+        <PackageReference Include="WJb.SqlServer" Version="2.0.0" />
+        <PackageReference Include="WJb.UI" Version="2.0.0" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\CatToMoon.Client.Pwa\CatToMoon.Client.Pwa.csproj" />
+        <ProjectReference Include="..\CatToMoon.Shared\CatToMoon.Shared.csproj" />
+    </ItemGroup>
+
+</Project>

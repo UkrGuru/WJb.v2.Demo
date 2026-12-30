@@ -1,0 +1,5 @@
+<Solution>
+        <Project Path="CatToMoon.Client.Pwa/CatToMoon.Client.Pwa.csproj" />
+        <Project Path="CatToMoon.Server/CatToMoon.Server.csproj" />
+        <Project Path="CatToMoon.Shared/CatToMoon.Shared.csproj" />
+</Solution>
