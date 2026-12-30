@@ -1,32 +1,40 @@
-# Cat-to-Moon Mission Control (`WJb v2` + `.NET 11` + Blazor PWA)
+# 04. Cat-to-Moon Mission Control (Blazor PWA + WJb v2 + SQL Server)
 
-An interactive, fault-tolerant demo showcasing how **WJb v2** orchestrates multi-step background workflows with atomic SQL Server continuations, dynamic workflow branching, offline client command buffering (IndexedDB), and zero-data-loss crash recovery on **.NET 11 / C# 15**.
+> **Live Demo:** Launch your own astronaut cat directly in your browser at **[https://wjb.pro](https://wjb.pro)** — simulate offline IndexedDB command buffering, trigger micrometeorite reroutes, inject worker crashes, and watch the live multi-pilot spaceport board.
 
-## Architecture Highlights
+Demonstrates how to build a fault-tolerant, multi-user mission simulator powered by **WJb v2**, **SQL Server**, and a thin **Blazor WebAssembly PWA** on **.NET 11 / C# 15** (`moon.wjb.pro`):
 
-- **Zero-Reflection & Native AOT-Ready (`net11.0`)**: All job payloads and telemetry models use `readonly record struct` and compile-time `JsonSerializerContext` source generation.
-- **Thin Blazor WebAssembly PWA (`CatToMoon.Client.Pwa`)**:
-  - Contains zero references to proprietary server assemblies (`WJb.dll` stays strictly on the server).
-  - Supports **Simulated Offline Mode**: operator commands (`Trigger Meteorite`, `Refuel`, `O2 Patch`, `Kill Worker Process`) are queued locally in browser **IndexedDB** and synced idempotently once connectivity is restored.
-- **Atomic Continuations & Dynamic Branching (`CatToMoon.Server`)**:
-  - Each flight stage (`Launch` -> `LunarTransit` -> `LunarLanding` -> `CraterMission` -> `ReturnEarth`) chains cleanly via WJb v2 continuations backed by `WJb.SqlServer`.
-  - Random or operator-triggered micrometeorites dynamically reroute the execution graph to an emergency `RepairHullPayload` job before resuming descent.
-- **Chaos & Crash Recovery**:
-  - Clicking **Kill Worker Process** invokes `Environment.FailFast` mid-flight.
-  - Upon worker restart (after the configured 5-second `LeaseDuration`), `WJb.SqlServer` automatically reclaims the in-flight transaction and brings the astronaut cat safely back to Earth.
-- **Live Queue Telemetry**: Includes the built-in `WJb.UI` dashboard mounted at `/wjb`.
+* **Zero-IP-Leak Thin PWA (`CatToMoon.Client.Pwa`)**: Keeps `WJb.dll` and `WJb.SqlServer.dll` strictly on the server while assigning each visitor an isolated, persistent `PilotId` in `localStorage`.
+* **Offline Command Queue (IndexedDB)**: Buffers operator commands (`Trigger Meteorite`, `Refuel`, `O2 Patch`, `Inject Worker Crash`) locally in browser **IndexedDB** during network outages and flushes them idempotently (`CommandId` deduplication) upon reconnection.
+* **Atomic Continuations & Dynamic Branching (`CatToMoon.Server`)**: Chains durable flight stages (`Launch` → `LunarTransit` → `LunarLanding` → `CraterMission` → `ReturnEarth`) via compile-time `readonly record struct` payloads and dynamically reroutes the graph to `RepairHullPayload` on micrometeorite impacts.
+* **Durable + Hybrid Execution & Built-In UI**: Combines `JobDeliveryMode.Durable` state transitions with high-frequency `JobDeliveryMode.Hybrid` telemetry pings (`TelemetryPingPayload`), hourly recurring cleanup (`wjb.Schedule(...).EveryHours(1)`), and the zero-reflection **`WJb.UI`** dashboard at `/wjb`.
+* **Automated Chaos & Concurrency Tests (`CatToMoon.Tests`)**: Includes xUnit v3 integration tests verifying command idempotency, cross-pilot isolation, crash-retry recovery, and 20 simultaneous flights without SQL deadlocks.
 
-## Project Structure
+## Run
 
-- `CatToMoon.Shared` — Zero-allocation `readonly record struct` contracts and AOT JSON source-generation context.
-- `CatToMoon.Client.Pwa` — Standalone Blazor WebAssembly PWA with a lightweight JS Interop IndexedDB command buffer.
-- `CatToMoon.Server` — ASP.NET Core `.NET 11` host running `WJb v2`, `WJb.SqlServer`, `WJb.UI` (`/wjb`), and idempotent Minimal API endpoints.
+1. Ensure SQL Server or LocalDB is running (default connection string in `CatToMoon.Server/appsettings.json` targets `(localdb)\mssqllocaldb2025`; schema tables are created automatically on startup via `AutoCreateSchema = true`).
+2. Start the host server:
 
-## Running the Demo
+```bash
+dotnet run --project src/Articles/04.CatToMoon.Mission/CatToMoon.Server
+```
 
-1. Ensure SQL Server (or LocalDB) is running and check the connection string in `CatToMoon.Server/appsettings.json`.
-2. Start the server host:
-   ```bash
-   dotnet run --project CatToMoon.Server
-   ```
-3. Open the Mission Control PWA in your browser (`https://localhost:52559`) and click **Open WJb v2 Dashboard** (`/wjb`) in a second tab to watch SQL-backed job orchestration in real time.
+3. Open **`https://localhost:52559`** (or the console URL printed on startup), enter an astronaut cat name, and click **Launch My Cat to Moon**.
+4. Toggle **Simulate Offline Mode**, queue several chaos commands into **IndexedDB**, and uncheck it to watch idempotent batch synchronization.
+5. Click **Inject Worker Crash (Retry)** mid-flight to verify automatic lease recovery and retry tracking in the **Flight Recorder Log**, and inspect the live queue at **`/wjb`**.
+6. Run the xUnit v3 integration test suite to verify 20 concurrent missions and chaos invariants:
+
+```bash
+dotnet test src/Articles/04.CatToMoon.Mission/CatToMoon.Tests
+```
+
+## Sample Output
+
+### Dynamic Workflow Rerouting (`HullRepair`) & Offline Queue Sync
+![Cat-to-Moon Dynamic Rerouting & Offline Sync](../../../assets/article-04-01.jpg)
+
+### Crater Mission Completion, Safe Splashdown (`LandedSafely`) & Spaceport Board
+![Cat-to-Moon Splashdown & Spaceport Board](../../../assets/article-04-02.jpg)
+
+### Built-in `WJb.UI` Native AOT Dashboard (`/wjb`)
+![Cat-to-Moon WJb Dashboard](../../../assets/article-04-03.jpg)

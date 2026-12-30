@@ -1,5 +1,9 @@
 <Solution>
+        <Folder Name="/Solution Items/">
+                <File Path="README.md" />
+        </Folder>
         <Project Path="CatToMoon.Client.Pwa/CatToMoon.Client.Pwa.csproj" />
         <Project Path="CatToMoon.Server/CatToMoon.Server.csproj" />
         <Project Path="CatToMoon.Shared/CatToMoon.Shared.csproj" />
+        <Project Path="CatToMoon.Tests/CatToMoon.Tests.csproj" />
 </Solution>

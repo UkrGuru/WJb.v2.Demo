@@ -40,25 +40,15 @@ async function onActivate(event) {
 async function onFetch(event) {
     let cachedResponse = null;
     if (event.request.method === 'GET') {
-        // For all navigation requests, try to serve index.html from cache,
-        // unless that request is for an offline resource.
-        // If you need some URLs to be server-rendered, edit the following check to exclude those URLs
+        const url = new URL(event.request.url);
+        const isServerRoute = url.pathname.startsWith('/wjb') || url.pathname.startsWith('/health');
+
         const shouldServeIndexHtml = event.request.mode === 'navigate'
-            && !manifestUrlList.some(url => url === event.request.url);
+            && !isServerRoute
+            && !manifestUrlList.some(u => u === event.request.url);
 
         const request = shouldServeIndexHtml ? 'index.html' : event.request;
         const cache = await caches.open(cacheName);
         cachedResponse = await cache.match(request);
     }
 
-    if (cachedResponse && cachedResponse.redirected) {
-        const clonedResponse = cachedResponse.clone();
-        cachedResponse = new Response(clonedResponse.body, {
-            headers: clonedResponse.headers,
-            status: clonedResponse.status,
-            statusText: clonedResponse.statusText
-        });
-    }
-
-    return cachedResponse || fetch(event.request);
-}
