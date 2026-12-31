@@ -2,14 +2,14 @@
 using BenchmarkDotNet.Attributes;
 using BenchmarkDotNet.Running;
 using Quartz;
-using Quartz.Impl;
 
 if (args.Contains("--cold"))
 {
     QuartzWorkJob.TargetCount = 1;
     QuartzWorkJob.Reset();
 
-    var scheduler = await new StdSchedulerFactory().GetScheduler();
+    await using var factory = QuartzSchedulerBuilder.Create().Build();
+    var scheduler = await factory.GetScheduler();
     await scheduler.Start();
 
     var job = JobBuilder.Create<QuartzWorkJob>().UsingJobData("id", 1L).Build();
@@ -18,7 +18,6 @@ if (args.Contains("--cold"))
 
     double peakRamMb = Process.GetCurrentProcess().PeakWorkingSet64 / 1024.0 / 1024.0;
     Console.WriteLine($"Peak RAM: {peakRamMb:F2} MB");
-    await scheduler.Shutdown();
     return;
 }
 
@@ -29,13 +28,15 @@ BenchmarkRunner.Run<QuartzBenchmarks>();
 public class QuartzBenchmarks
 {
     private const int N = 10_000;
+    private ISchedulerFactory _factory = default!;
     private IScheduler _scheduler = default!;
 
     [GlobalSetup]
     public async Task Setup()
     {
         QuartzWorkJob.TargetCount = N;
-        _scheduler = await new StdSchedulerFactory().GetScheduler();
+        _factory = QuartzSchedulerBuilder.Create().Build();
+        _scheduler = await _factory.GetScheduler();
         await _scheduler.Start();
     }
 
@@ -55,7 +56,7 @@ public class QuartzBenchmarks
     }
 
     [GlobalCleanup]
-    public Task Cleanup() => _scheduler.Shutdown();
+    public Task Cleanup() => _scheduler.Shutdown().AsTask();
 }
 
 public sealed class QuartzWorkJob : IJob
@@ -70,11 +71,11 @@ public sealed class QuartzWorkJob : IJob
         AllDone = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 
-    public Task Execute(IJobExecutionContext context)
+    public ValueTask Execute(IJobExecutionContext context, CancellationToken cancellationToken = default)
     {
         if (Interlocked.Increment(ref _done) == TargetCount)
             AllDone.TrySetResult();
 
-        return Task.CompletedTask;
+        return ValueTask.CompletedTask;
     }
 }
