@@ -78,8 +78,25 @@ builder.UseSqlServer(options =>
     options.AutoCreateSchema = true;
     options.RetainCompletedPayloads = false; // false = DELETE on ack; true = mark Status = 2
     options.LeaseDuration = TimeSpan.FromSeconds(30);
+    options.MaxLeaseExtensions = 10;         // Max background heartbeat renewals (0 = disabled)
     options.MaxDeliveryAttempts = 5;
     options.NodeId = $"{Environment.MachineName}:worker-1";
+});
+```
+
+### Production Schema Control (Optional)
+
+In environments where application runtime accounts lack DDL permissions (`db_ddladmin`), disable `AutoCreateSchema` and initialize the schema explicitly during deployment:
+
+```csharp
+// 1. Deployment / CI/CD step:
+await WJbSqlServerExtensions.EnsureSchemaCreatedAsync(connectionString);
+
+// 2. Application runtime (DML permissions only):
+builder.UseSqlServer(options =>
+{
+    options.ConnectionString = connectionString;
+    options.AutoCreateSchema = false;
 });
 ```
 
@@ -88,7 +105,7 @@ builder.UseSqlServer(options =>
 ## How Distributed Safety Works
 
 1. **Atomic Schema Initialization (`sp_getapplock`):**
-   * When multiple nodes start simultaneously against a fresh database, `EnsureSchemaAsync` acquires a transaction-scoped `sp_getapplock` and uses `MERGE ... WITH (HOLDLOCK)` to prevent primary key race conditions.
+   * When multiple nodes start simultaneously against a fresh database, `EnsureSchemaAsync` acquires a transaction-scoped `sp_getapplock`, creates custom schemas if missing, and idempotently initializes tables, constraints, and indexes without race conditions.
 2. **Split-Brain Lease Protection (`FencingToken`):**
    * Scheduled jobs are claimed via an atomic `UPDATE ... OUTPUT inserted.[FencingToken]` that increments `[FencingToken]` on every lease acquisition.
    * When a node finishes executing a job, `CompleteLeaseAsync` commits the updated state **only if `[FencingToken] = @FencingToken`**. If a node stalls past `LeaseDuration` and another node steals the lease, the stale node's commit is silently rejected.
@@ -97,7 +114,7 @@ builder.UseSqlServer(options =>
 4. **Transactional Atomic Continuations (`AcknowledgeAndEnqueueBatchAsync`):**
    * When a `Durable` handler returns a continuation payload (or tuple fan-out), `WJb.SqlServer` acknowledges the completed step and inserts the downstream step(s) in a **single atomic SQL transaction** — preventing lost steps or duplicate downstream triggers on crash.
 5. **Automatic Payload Lease Heartbeat & Dead-Letter Queue (DLQ):**
-   * In-flight `Durable` payloads automatically renew their `LockedUntilTicks` lease in the background so long-running jobs are never stolen by peer nodes.
+   * In-flight `Durable` payloads automatically renew their `LockedUntilTicks` lease in the background (up to `MaxLeaseExtensions`) so long-running jobs are never stolen by peer nodes, while unresponsive workers still expire cleanly.
    * Payloads exceeding `MaxDeliveryAttempts` move atomically into the Dead-Letter Queue (`*_DeadLetters`) where they can be inspected, requeued with optional staggered delays, or purged via `host.Admin` or `WJb.UI`.
 
 ---
@@ -130,7 +147,7 @@ When `AutoCreateSchema` is `true` (default), `WJb.SqlServer` creates three table
 
 ```xml
 <PropertyGroup>
-    <NoWarn>$(NoWarn);IL2104;IL3053;IL2026</NoWarn>
+    <NoWarn>\$(NoWarn);IL2104;IL3053;IL2026</NoWarn>
 </PropertyGroup>
 ```
 
