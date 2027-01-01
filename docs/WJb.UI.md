@@ -1,12 +1,13 @@
 # WJb.UI
 
-**ASP.NET Core / Generic Host DI integration (`AddWJb`) and lightweight, 100% Native AOT-compatible Minimal API admin dashboard (`MapWJbDashboard`) for WJb v2.**
+**ASP.NET Core / Generic Host DI integration (`AddWJb`), health checks (`AddHealthChecks().AddWJb()`), and lightweight, 100% Native AOT-compatible Minimal API admin dashboard (`MapWJbDashboard`) for WJb v2.**
 
-Built for **.NET 10+** without Blazor Server state, SignalR circuits, or runtime reflection. Registers `IWJbHost`, `IWJbClient`, automatic DI parameter resolution, and lifecycle management with `services.AddWJb(...)`, and exposes live queue metrics, per-job pause/resume controls, Dead-Letter Queue (DLQ) recovery tools, and manual job triggering over pure UTF-8 JSON and an embedded HTML UI.
+Built for **.NET 10+** without Blazor Server state, SignalR circuits, or runtime reflection. Registers `IWJbHost`, `IWJbClient`, automatic DI parameter resolution, and lifecycle management with `services.AddWJb(...)`, integrates with ASP.NET Core Health Checks, and exposes live queue metrics, per-job pause/resume controls, Dead-Letter Queue (DLQ) recovery tools, and manual job triggering over pure UTF-8 JSON and an embedded HTML UI.
 
 ## Features
 
 * **First-Class DI & Hosting (`services.AddWJb`):** Registers `IWJbHost`, `IWJbClient`, automatic `IServiceProvider` injection into job handlers, and a managed `IHostedService` lifecycle in a single call.
+* **Built-In Health Checks (`AddHealthChecks().AddWJb`):** Reports `Healthy`, `Degraded` (when active jobs exceed `degradedActiveThreshold`), or `Unhealthy` (when failed jobs exceed `unhealthyFailedThreshold`) with live counters in `HealthReportEntry.Data`.
 * **100% Native AOT & Trim Safe:** Uses `RequestDelegate` and `Utf8JsonWriter` directly—zero `IL2026` / `IL3050` warnings and zero runtime reflection.
 * **Stateless Embedded Admin UI:** Single self-contained dark-mode dashboard (`GET /wjb`) with 2-second auto-refresh—no Razor compilation or Blazor circuit memory overhead.
 * **Live Queue & DLQ Telemetry API:** `GET /wjb/api/status` and `GET /wjb/api/admin/stats` return real-time counters, pending queue depths, DLQ counts, and per-job states (`Active` / `Paused`).
@@ -48,6 +49,10 @@ builder.Services.AddWJb(wjb =>
        .EverySeconds(10);
 });
 
+// Optional: register ASP.NET Core Health Check with failure threshold
+builder.Services.AddHealthChecks()
+    .AddWJb(unhealthyFailedThreshold: 0);
+
 var app = builder.Build();
 
 // Inject IWJbClient cleanly into Minimal API endpoints or services
@@ -59,6 +64,7 @@ app.MapPost("/emails", async (SendEmailCommand cmd, IWJbClient jobs, Cancellatio
 
 // Automatically resolves IWJbHost from DI and maps UI + JSON endpoints at /wjb
 app.MapWJbDashboard("/wjb");
+app.MapHealthChecks("/health");
 
 await app.RunAsync();
 ```

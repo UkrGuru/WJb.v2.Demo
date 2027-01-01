@@ -16,9 +16,9 @@ Powered by Roslyn Source Generators and C# Interceptors — zero runtime reflect
 
 | Package | Description | Dependencies |
 | :--- | :--- | :--- |
-| **`WJb`** | Core runtime (`IWJbClient`, `IWJbHost`, `WJbHost`, `WJbApp`), scheduler, channels, and bundled Roslyn Source Generator | **None** (Pure .NET 10+ BCL) |
+| **`WJb`** | Core runtime (`IWJbClient`, `IWJbHost`, `WJbHost`, `WJbApp`), scheduler, channels, OpenTelemetry tracing (`ActivitySource`), and bundled Roslyn Source Generator | **None** (Pure .NET 10+ BCL) |
 | **`WJb.SqlServer`** | Durable SQL Server storage provider with atomic lease fencing tokens, atomic continuations, and batching | `WJb`, `Microsoft.Data.SqlClient` |
-| **`WJb.UI`** | ASP.NET Core / Generic Host DI integration (`AddWJb`), lightweight embedded Admin Dashboard (`MapWJbDashboard`), DLQ recovery & Native AOT JSON endpoints | `WJb` |
+| **`WJb.UI`** | ASP.NET Core / Generic Host DI integration (`AddWJb`), health checks (`AddHealthChecks().AddWJb()`), lightweight embedded Admin Dashboard (`MapWJbDashboard`), DLQ recovery & Native AOT JSON endpoints | `WJb` |
 
 ## Quick Start
 
@@ -126,6 +126,9 @@ builder.Services.AddWJb(wjb =>
     });
 });
 
+// Optional: register standard ASP.NET Core health check
+builder.Services.AddHealthChecks().AddWJb();
+
 var app = builder.Build();
 
 app.MapPost("/orders", async (OrderCreated order, IWJbClient jobs, CancellationToken ct) =>
@@ -191,7 +194,7 @@ Scheduler / MappedJobChannel
 
 ## Observability & Progress Reporting
 
-WJb v2 includes zero-allocation **`System.Diagnostics.Metrics`** (`Meter: "WJb"`) out of the box, plus opt-in per-job **`IProgress<T>`** reporting with zero overhead when unused:
+WJb v2 includes zero-allocation **`System.Diagnostics.Metrics`** (`Meter: "WJb"`) and OpenTelemetry-compatible distributed tracing (**`ActivitySource: "WJb"`**) out of the box, plus opt-in per-job **`IProgress<T>`** reporting with zero overhead when unused:
 
 ```csharp
 using WJb;
@@ -219,7 +222,7 @@ await host.EnqueueAsync(new ExportJob(10_000), progress);
 await host.StopAsync();
 ```
 
-Monitor live throughput, queue depth, failure rate, and latency histograms via `dotnet-counters`:
+Monitor live throughput, queue depth, failure rate, and latency histograms via `dotnet-counters` or subscribe to `"WJb"` in OpenTelemetry (`tracing.AddSource("WJb").AddMeter("WJb")`):
 
 ```bash
 dotnet-counters monitor --process-id <PID> --counters WJb
@@ -251,21 +254,21 @@ Throughput : ~4,150,000 – 4,277,941 jobs/sec
 
 ## Quality & Roadmap
 
-* **Test Suite:** 258 passing xUnit v3 tests (230 core/workflow/UI/hosting tests + 28 SQL Server integration, durable workflow, atomic continuation, concurrency, admin triage, lease heartbeat, and Native AOT packaging tests).
+* **Test Suite:** 281 passing xUnit v3 tests (240 core/workflow/observability/hosting tests + 9 UI dashboard/endpoint tests + 32 SQL Server integration, schema initialization, durable workflow, atomic continuation, concurrency, admin triage, lease heartbeat, and Native AOT packaging tests).
 
 ### Completed in v2.0.0
 - [x] Core Runtime (Scheduler, Dispatcher, RunQueue, WorkerPool, RetryScheduler)
 - [x] Minimal Console & Workflow API (`WJbApp` implementing `IWJbClient` with auto-exit on idle)
 - [x] Full Host & Client Separation (`IWJbClient` for clean job dispatching, `IWJbHost` for lifecycle, `Admin`, and `GetSnapshot()`)
 - [x] Unified `.WithRetry(...)` and `.MaxConcurrency(...)` policies across both `Map<T>` and `Schedule`
-- [x] ASP.NET Core & Generic Host DI Integration (`services.AddWJb(...)` + `app.MapWJbDashboard()`)
+- [x] ASP.NET Core & Generic Host DI Integration (`services.AddWJb(...)`), Health Checks (`AddHealthChecks().AddWJb()`), & Dashboard (`app.MapWJbDashboard()`)
 - [x] Compile-Time Workflows, Conditional Stopping (`TNext?`), Branching & Parallel Fan-Out (`(T1?, T2?, ...)`)
 - [x] Flat Structure-of-Arrays (SoA) `JobStateTable`
 - [x] Zero-Allocation 5-Field UTC Cron Scheduling & Fluent `ScheduleBuilder` Validation
 - [x] Roslyn Source Generator & Compile-Time Interceptors (bundled in `WJb`)
 - [x] `InMemory`, `Hybrid` (Write-Behind), and `Durable` Delivery Modes
 - [x] Batch Enqueue API (`EnqueueBatchAsync`)
-- [x] Built-in `System.Diagnostics.Metrics` (`Meter: "WJb"`) & Opt-In `IProgress<T>` Reporting
+- [x] Built-in `System.Diagnostics.Metrics` (`Meter: "WJb"`), OpenTelemetry `ActivitySource` (`"WJb"`), & Opt-In `IProgress<T>` Reporting
 - [x] Admin & Dead-Letter Queue (DLQ) API (`host.Admin`: live per-job stats, pause/resume, DLQ inspection, staggered requeue, and purge)
 - [x] SQL Server Durable Storage Provider with Fencing Tokens, Automatic Lease Heartbeat & Atomic Workflow Continuations (`AcknowledgeAndEnqueueBatchAsync`)
 - [x] Lightweight Admin & Monitoring Dashboard (`WJb.UI`) with Native AOT JSON Endpoints
