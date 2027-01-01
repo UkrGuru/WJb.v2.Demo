@@ -1,26 +1,119 @@
 ﻿using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
+using System.Text.Json;
 using Microsoft.Extensions.AI;
-using WJb.Demo.AI.Contracts;
+using DurableAgent.Console.Contracts;
 
-namespace WJb.Demo.AI.Clients;
+namespace DurableAgent.Console.Clients;
 
 /// <summary>
-/// Thread-safe in-memory store for persisting durable agent state between job runs.
+/// Crash-safe session store persisting agent state to disk via AOT source-generated JSON
+/// with atomic compare-and-swap transitions and expiring approval leases.
 /// </summary>
-public sealed class AgentSessionStore
+public sealed class FileAgentSessionStore
 {
-    private readonly ConcurrentDictionary<string, AgentSessionState> _sessions = new();
+    private static readonly TimeSpan DefaultApprovalLeaseDuration = TimeSpan.FromSeconds(30);
 
-    public void Save(AgentSessionState state) => _sessions[state.TicketId] = state;
+    private readonly string _storageDirectory;
+    private readonly Lock _syncLock = new();
 
-    public AgentSessionState GetRequired(string ticketId) =>
-        _sessions.TryGetValue(ticketId, out var state)
-            ? state
-            : throw new InvalidOperationException($"Session '{ticketId}' was not found.");
+    public FileAgentSessionStore(string? storageDirectory = null)
+    {
+        _storageDirectory = storageDirectory
+            ?? Path.Combine(Path.GetTempPath(), "wjb-durable-agent-sessions");
+        Directory.CreateDirectory(_storageDirectory);
+    }
+
+    public void Save(AgentSessionState state)
+    {
+        lock (_syncLock)
+        {
+            WriteAtomicUnsafe(state);
+        }
+    }
+
+    public AgentSessionState GetRequired(string ticketId)
+    {
+        lock (_syncLock)
+        {
+            return ReadRequiredUnsafe(ticketId);
+        }
+    }
+
+    /// <summary>
+    /// Atomically claims an approval lease by transitioning from AwaitingHumanApproval
+    /// (or reclaiming an expired ProcessingApproval lease after a worker crash) to ProcessingApproval.
+    /// </summary>
+    public bool TryTransitionToProcessingApproval(
+        string ticketId,
+        string toolCallId,
+        [NotNullWhen(true)] out AgentSessionState? claimedSession,
+        TimeSpan? leaseDuration = null,
+        DateTimeOffset? utcNow = null)
+    {
+        lock (_syncLock)
+        {
+            AgentSessionState current = ReadRequiredUnsafe(ticketId);
+            DateTimeOffset now = utcNow ?? DateTimeOffset.UtcNow;
+
+            if (current.PendingToolCallId != toolCallId)
+            {
+                claimedSession = null;
+                return false;
+            }
+
+            bool isFreshPause = current.Status == AgentWorkflowStatus.AwaitingHumanApproval;
+            bool isExpiredLease = current.Status == AgentWorkflowStatus.ProcessingApproval
+                                  && current.ApprovalLeaseExpiresAtUtc is { } expiresAt
+                                  && expiresAt <= now;
+
+            if (!isFreshPause && !isExpiredLease)
+            {
+                claimedSession = null;
+                return false;
+            }
+
+            TimeSpan effectiveLease = leaseDuration ?? DefaultApprovalLeaseDuration;
+            claimedSession = current with
+            {
+                Status = AgentWorkflowStatus.ProcessingApproval,
+                ApprovalLeaseExpiresAtUtc = now.Add(effectiveLease)
+            };
+
+            WriteAtomicUnsafe(claimedSession);
+            return true;
+        }
+    }
+
+    private void WriteAtomicUnsafe(AgentSessionState state)
+    {
+        string targetPath = GetFilePath(state.TicketId);
+        string tempPath = $"{targetPath}.{Guid.NewGuid():N}.tmp";
+
+        string json = JsonSerializer.Serialize(state, SupportAgentJsonContext.Default.AgentSessionState);
+        File.WriteAllText(tempPath, json);
+        File.Move(tempPath, targetPath, overwrite: true);
+    }
+
+    private AgentSessionState ReadRequiredUnsafe(string ticketId)
+    {
+        string path = GetFilePath(ticketId);
+        if (!File.Exists(path))
+        {
+            throw new InvalidOperationException($"Session '{ticketId}' was not found on disk.");
+        }
+
+        string json = File.ReadAllText(path);
+        return JsonSerializer.Deserialize(json, SupportAgentJsonContext.Default.AgentSessionState)
+            ?? throw new InvalidOperationException($"Failed to deserialize session '{ticketId}'.");
+    }
+
+    private string GetFilePath(string ticketId) =>
+        Path.Combine(_storageDirectory, $"{ticketId}.json");
 }
 
 /// <summary>
-/// Deterministic ticket classifier simulating IDecisionClient behavior without external API keys.
+/// Deterministic ticket classifier routing between standard support and refund approval flows.
 /// </summary>
 public sealed class SimulatedTicketClassifier
 {
@@ -42,11 +135,11 @@ public sealed class SimulatedTicketClassifier
 }
 
 /// <summary>
-/// Deterministic IChatClient simulating AllowBackgroundResponses and ToolApprovalRequestContent.
+/// Per-session isolated IChatClient simulating AllowBackgroundResponses and ToolApprovalRequestContent.
 /// </summary>
 public sealed class SimulatedBackgroundChatClient : IChatClient
 {
-    private int _pollCounter;
+    private readonly ConcurrentDictionary<string, int> _sessionPollCounters = new();
 
     public Task<ChatResponse> GetResponseAsync(
         IEnumerable<ChatMessage> messages,
@@ -55,7 +148,6 @@ public sealed class SimulatedBackgroundChatClient : IChatClient
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        // 1. Resume after human approval signal was provided in ToolApprovalResponseContent
         ToolApprovalResponseContent? approvalResponse = messages
             .SelectMany(m => m.Contents)
             .OfType<ToolApprovalResponseContent>()
@@ -70,12 +162,13 @@ public sealed class SimulatedBackgroundChatClient : IChatClient
             return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, finalMsg)));
         }
 
-        // 2. Simulate long-running background reasoning with ResponseContinuationToken
+        string sessionKey = options?.ConversationId ?? "default";
+
         if (options?.AllowBackgroundResponses == true)
         {
-            int currentAttempt = Interlocked.Increment(ref _pollCounter);
+            int attempt = _sessionPollCounters.AddOrUpdate(sessionKey, 1, static (_, c) => c + 1);
 
-            if (options.ContinuationToken is null)
+            if (options.ContinuationToken is null || attempt == 1)
             {
                 return Task.FromResult(new ChatResponse
                 {
@@ -83,7 +176,7 @@ public sealed class SimulatedBackgroundChatClient : IChatClient
                 });
             }
 
-            if (currentAttempt == 2)
+            if (attempt == 2)
             {
                 return Task.FromResult(new ChatResponse
                 {
@@ -92,7 +185,6 @@ public sealed class SimulatedBackgroundChatClient : IChatClient
             }
         }
 
-        // 3. Emit a tool call requiring human approval (HITL pause)
         var argsDict = new Dictionary<string, object?>
         {
             ["orderId"] = "ORD-42",

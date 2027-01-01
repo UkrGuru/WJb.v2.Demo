@@ -1,7 +1,7 @@
-﻿namespace WJb.Demo.AI.Contracts;
+﻿namespace DurableAgent.Console.Contracts;
 
 /// <summary>
-/// Ticket categories evaluated by IDecisionClient.
+/// Ticket categories evaluated by the classifier.
 /// </summary>
 public enum TicketCategory
 {
@@ -18,8 +18,9 @@ public enum AgentWorkflowStatus
     PendingClassification = 0,
     PollingBackgroundModel = 1,
     AwaitingHumanApproval = 2,
-    Completed = 3,
-    Rejected = 4
+    ProcessingApproval = 3,
+    Completed = 4,
+    Rejected = 5
 }
 
 /// <summary>
@@ -33,14 +34,19 @@ public sealed record SupportTicketPayload(
     decimal RequestedRefundAmount);
 
 /// <summary>
-/// Strongly typed decision output populated by IDecisionClient.
+/// Lightweight job payload for scheduling the next background poll iteration.
+/// </summary>
+public sealed record PollTicketSessionJob(string TicketId);
+
+/// <summary>
+/// Strongly typed decision output populated by the ticket classifier.
 /// </summary>
 public sealed record TicketDecisionResult(
     TicketCategory Category,
     double RefundProbability);
 
 /// <summary>
-/// Durable state persisted across background polling iterations and HITL pauses.
+/// Durable state persisted across background polling iterations, HITL pauses, and approval leases.
 /// </summary>
 public sealed record AgentSessionState(
     string TicketId,
@@ -51,7 +57,8 @@ public sealed record AgentSessionState(
     int PollAttempt,
     string? PendingToolCallId,
     string? PendingToolName,
-    string? FinalResponse);
+    string? FinalResponse,
+    DateTimeOffset? ApprovalLeaseExpiresAtUtc = null);
 
 /// <summary>
 /// Tool input contract for AOT-compatible AIFunction binding.

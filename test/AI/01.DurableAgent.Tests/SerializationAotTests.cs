@@ -1,8 +1,8 @@
-﻿using System.Text.Json;
-using WJb.Demo.AI.Contracts;
+﻿using DurableAgent.Console.Contracts;
+using System.Text.Json;
 using Xunit;
 
-namespace WJb.Demo.AI.Tests;
+namespace DurableAgent.Tests;
 
 public sealed class SerializationAotTests
 {

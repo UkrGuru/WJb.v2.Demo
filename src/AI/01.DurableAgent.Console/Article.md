@@ -4,54 +4,59 @@ Modern AI features rarely fit inside a single synchronous HTTP request. Reasonin
 
 If you run these loops inside standard `Task.Delay` blocks in memory, a single deployment, container restart, or transient network blip wipes out your agent's progress. On the other hand, adopting heavy distributed workflow engines often brings massive runtime overhead, reflection dependencies, and slow cold starts.
 
-By combining **Microsoft.Extensions.AI** (`.NET 10` / `.NET 11`) with **WJb v2**, you can build **durable, resumable AI agents** that compile to **Native AOT** with zero reflection.
+By combining **Microsoft.Extensions.AI** (`.NET 10` / `.NET 11`) with **WJb v2**, you can build **resumable, crash-recoverable AI agents** that compile to **Native AOT** with zero reflection.
 
 ---
 
-## The Architecture: Agents as Atomic Continuations
+## The Architecture: Agents as State-Persisted Continuations
 
-Instead of keeping an active thread alive for the entire lifespan of an AI conversation, we decompose the agent into three independent, state-persisted background jobs:
+Instead of keeping an active thread alive for the entire lifespan of an AI conversation, we decompose the agent into three independent, state-persisted background jobs chained via **WJb return-value continuations**:
 
-1. **Classify & Route (`SupportTicketPayload`):** Evaluates the incoming request and decides whether to enter the refund pipeline.
-2. **Background Model Polling (`PollTicketSessionJob`):** Sends a request with `AllowBackgroundResponses = true`, stores the `ResponseContinuationToken`, and reschedules itself via `EnqueueAsync` until the model finishes reasoning.
-3. **Human-in-the-Loop Resumption (`ToolApprovalSignal`):** Pauses the workflow when `ToolApprovalRequestContent` is emitted and resumes only when an operator approves or rejects the action.
+1. **Classify & Route (`SupportTicketPayload`):** Evaluates the incoming request. Low-probability tickets complete immediately; high-probability refund tickets return a `PollTicketSessionJob` to dispatch the next step.
+2. **Background Model Polling (`PollTicketSessionJob`):** Sends a request with `AllowBackgroundResponses = true`, persists the `ResponseContinuationToken` to disk, and returns the next `PollTicketSessionJob?` until the model finishes reasoning—never blocking a worker thread with `Task.Delay`.
+3. **Human-in-the-Loop Resumption (`ToolApprovalSignal`):** Pauses the workflow when `ToolApprovalRequestContent` is emitted and resumes idempotently via an atomic compare-and-swap transition with an expiring lease (`AwaitingHumanApproval` → `ProcessingApproval` → `Completed`/`Rejected`).
 
 ```text
 [Incoming Ticket]
        │
        ▼
-  (Step 1: Classify) ──► Low Probability ──► [Standard Reply]
+  (Step 1: Classify) ──► Low Probability (< 75%) ──► [Completed: Standard Queue]
        │
-       ▼ High Refund Probability
+       ▼ High Refund Probability (>= 75%)
   (Step 2: Poll Model) ◄───┐
-       │                   │ ContinuationToken (Non-blocking re-enqueue)
+       │                   │ Return PollTicketSessionJob (Continuation)
        ├── Still Working ──┘
        │
        ▼ ToolApprovalRequestContent
-  [PAUSED: Awaiting Human Approval]
+  [PAUSED: AwaitingHumanApproval (Persisted to Disk)]
        │
-       ▼ External Signal (ToolApprovalSignal)
-  (Step 3: Resume & Execute) ──► [Completed / Rejected]
+       ▼ Host Shutdown & Restart -> External Signal (ToolApprovalSignal)
+  [CAS Claim: ProcessingApproval + Lease] ──► (Step 3: Execute) ──► [Completed / Rejected]
 ```
 
 ---
 
 ## 1. Non-Blocking Background Responses (`ContinuationToken`)
 
-In `.NET 11`, `ChatOptions.AllowBackgroundResponses` lets providers execute long-running reasoning tasks asynchronously. Rather than blocking a worker thread in a `while` loop, a WJb job checks the status once, persists the token, and exits:
+In `.NET 11`, `ChatOptions.AllowBackgroundResponses` lets providers execute long-running reasoning tasks asynchronously. Rather than holding a worker thread inside a `while` loop, a WJb handler checks the status once, persists the token via `FileAgentSessionStore`, and returns the next `PollTicketSessionJob?` payload:
 
 ```csharp
 wjb.Map<PollTicketSessionJob>(async (
     PollTicketSessionJob job,
     IChatClient chatClient,
-    AgentSessionStore store,
-    IWJbClient client,
+    FileAgentSessionStore store,
     CancellationToken ct) =>
 {
     AgentSessionState session = store.GetRequired(job.TicketId);
+    if (session.Status != AgentWorkflowStatus.PollingBackgroundModel)
+    {
+        return null;
+    }
 
+    int attempt = session.PollAttempt + 1;
     var options = new ChatOptions
     {
+        ConversationId = session.TicketId,
         AllowBackgroundResponses = true,
         ContinuationToken = session.ContinuationToken is not null
             ? ResponseContinuationToken.FromBytes(Encoding.UTF8.GetBytes(session.ContinuationToken))
@@ -68,72 +73,64 @@ wjb.Map<PollTicketSessionJob>(async (
         store.Save(session with
         {
             ContinuationToken = Encoding.UTF8.GetString(nextToken.ToBytes().Span),
-            PollAttempt = session.PollAttempt + 1
+            PollAttempt = attempt
         });
 
-        // Free the worker immediately and schedule the next check
-        await client.EnqueueAsync(new PollTicketSessionJob(job.TicketId), ct);
-        return;
+        // Returning the next payload dispatches a continuation without blocking the worker
+        return new PollTicketSessionJob(job.TicketId);
     }
 
-    // Handle tool approval request...
-}, JobDeliveryMode.InMemory);
+    // Handle ToolApprovalRequestContent and return null to pause the chain...
+    return null;
+});
 ```
 
-When backed by persistent storage (`WJb.SqlServer`), every polling step is crash-safe. If the worker process restarts between attempt #1 and attempt #2, the next available node picks up `PollTicketSessionJob` with the exact `ContinuationToken` intact.
+### Crash Recovery: Single-Node Disk vs. Multi-Node `WJb.SqlServer`
+
+Out of the box, this sample requires zero external infrastructure by pairing `wjb.UseFileStateStorage(...)` with `FileAgentSessionStore` (which writes source-generated JSON snapshots via unique temporary files and `File.Move(..., overwrite: true)`). In `Program.cs` and `DurableAgentWorkflowTests`, we verify full host lifecycle recovery: **Host #1** runs until `AwaitingHumanApproval` and is completely stopped and disposed, after which a brand new **Host #2** boots, recovers the paused session from disk, and completes the workflow.
+
+Note the architectural boundary: on local disk, `store.Save()` and WJb's queue acknowledgment are separate filesystem writes. For **multi-node production deployments** requiring strict **transactional outbox guarantees** (committing queue acknowledgments, continuation payloads, and agent session state in a single atomic database transaction), pair **`WJb.SqlServer`** (`wjb.UseSqlServer(connectionString)`) with a SQL Server session store sharing the same database.
 
 ---
 
-## 2. Human-in-the-Loop (HITL) with `ToolApprovalRequestContent`
+## 2. Concurrency-Safe Human-in-the-Loop (HITL) & Expiring Approval Leases
 
 Autonomous agents should not execute financial mutations unchecked. When the model attempts to invoke `RefundOrder`, `Microsoft.Extensions.AI` surfaces a `ToolApprovalRequestContent` instead of running the function immediately.
 
-The WJb handler transitions the session to `AwaitingHumanApproval` and simply returns—consuming **zero CPU and zero memory** while waiting hours or days for a human decision:
-
-```csharp
-ToolApprovalRequestContent? approvalReq = response.Messages
-    .SelectMany(m => m.Contents)
-    .OfType<ToolApprovalRequestContent>()
-    .FirstOrDefault();
-
-if (approvalReq is not null)
-{
-    store.Save(session with
-    {
-        Status = AgentWorkflowStatus.AwaitingHumanApproval,
-        ContinuationToken = null,
-        PendingToolCallId = approvalReq.RequestId,
-        PendingToolName = approvalReq.ToolCall is FunctionCallContent fn ? fn.Name : approvalReq.ToolCall.CallId
-    });
-}
-```
-
-Once an operator approves the request via an API endpoint or dashboard UI, enqueuing a `ToolApprovalSignal` feeds `ToolApprovalResponseContent` back into the `IChatClient` to complete the workflow:
+To prevent race conditions when duplicate webhooks or concurrent approval signals arrive simultaneously, `FileAgentSessionStore` performs an atomic **Compare-and-Swap (CAS)** transition (`AwaitingHumanApproval` → `ProcessingApproval`) protected by an expiring lease (`ApprovalLeaseExpiresAtUtc`):
 
 ```csharp
 wjb.Map<ToolApprovalSignal>(async (
     ToolApprovalSignal signal,
     IChatClient chatClient,
-    AgentSessionStore store,
+    FileAgentSessionStore store,
     CancellationToken ct) =>
 {
-    AgentSessionState session = store.GetRequired(signal.TicketId);
+    if (!store.TryTransitionToProcessingApproval(signal.TicketId, signal.ToolCallId, out AgentSessionState? session))
+    {
+        // Strictly one concurrent caller wins while the lease is active; duplicates exit safely
+        return;
+    }
 
     var toolCall = new FunctionCallContent(signal.ToolCallId, session.PendingToolName ?? "RefundOrder");
     var approvalReply = new ToolApprovalResponseContent(signal.ToolCallId, signal.IsApproved, toolCall);
 
     ChatResponse finalResponse = await chatClient.GetResponseAsync(
         [new ChatMessage(ChatRole.User, [approvalReply])],
-        cancellationToken: ct);
+        new ChatOptions { ConversationId = session.TicketId },
+        ct);
 
     store.Save(session with
     {
         Status = signal.IsApproved ? AgentWorkflowStatus.Completed : AgentWorkflowStatus.Rejected,
         PendingToolCallId = null,
+        ApprovalLeaseExpiresAtUtc = null,
         FinalResponse = finalResponse.Text
     });
-}, JobDeliveryMode.InMemory);
+});
 ```
+
+If a worker crashes mid-execution while holding `ProcessingApproval`, the session will not remain stuck forever: once `ApprovalLeaseExpiresAtUtc` passes, a restarted worker or retried signal safely reclaims the expired lease and completes the workflow.
 
 ---
 
@@ -152,6 +149,7 @@ This architecture eliminates runtime reflection across the entire stack:
     DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     UseStringEnumConverter = true)]
 [JsonSerializable(typeof(SupportTicketPayload))]
+[JsonSerializable(typeof(PollTicketSessionJob))]
 [JsonSerializable(typeof(TicketDecisionResult))]
 [JsonSerializable(typeof(AgentSessionState))]
 [JsonSerializable(typeof(RefundOrderArgs))]
@@ -168,7 +166,7 @@ The result is a single self-contained native executable with sub-millisecond col
 This sample is a working prototype exploring what a dedicated **`WJb.AI`** package could offer on top of `WJb` and `Microsoft.Extensions.AI`:
 
 - Built-in durable polling middleware for `AllowBackgroundResponses`
-- Out-of-the-box persistence for `ChatMessage` histories and `ToolApprovalRequestContent` pauses in `WJb.SqlServer`
+- Transactional persistence for `ChatMessage` histories and `ToolApprovalRequestContent` pauses in `WJb.SqlServer`
 - AOT-safe `AIFunction` parameter binding helpers
 
 Check out the full source code in [`src/AI/01.DurableAgent.Console`](./) and share what patterns you need most for production AI agents in .NET!
