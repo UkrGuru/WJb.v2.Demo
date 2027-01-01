@@ -6,6 +6,7 @@
         <Project Path="src/Patterns/03.Notifications/03.Notifications.csproj" />
         <Project Path="src/Patterns/04.WorkflowAutomation/04.WorkflowAutomation.csproj" />
         <Project Path="src/Patterns/05.WebhookGateway/05.WebhookGateway.csproj" />
+        <Project Path="src/Patterns/06.PqcMigration.Aot/06.PqcMigration.Aot.csproj" />
         <Project Path="src/Patterns/10.BulkProcessing/10.BulkProcessing.csproj" />
         <Project Path="src/Patterns/11.EtlPipelines/11.EtlPipelines.csproj" />
         <Project Path="src/Patterns/12.BackgroundCompute/12.BackgroundCompute.csproj" />

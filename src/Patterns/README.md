@@ -11,6 +11,7 @@ Real-world architectural recipes demonstrating **WJb v2** on **.NET 10+ (C# 15)*
 * **[`03.Notifications`](03.Notifications)** — Multi-channel user onboarding (Email → SMS) with transient failure re-queuing.
 * **[`04.WorkflowAutomation`](04.WorkflowAutomation)** — Multi-step order saga (Reserve Inventory → Charge Payment → Ship) with compensating rollback.
 * **[`05.WebhookGateway`](05.WebhookGateway)** — Validate HMAC signatures, enqueue external webhooks in ~40–70 µs (`202 Accepted`), and deduplicate retries.
+* **[`06.PqcMigration.Aot`](06.PqcMigration.Aot)** — Post-Quantum Cryptography (`MLKem` + `MLDsa` + `AesGcm`) batch data-at-rest migration in Native AOT (~2,400+ records/sec) with zero external dependencies.
 
 ---
 
