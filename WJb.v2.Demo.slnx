@@ -1,4 +1,25 @@
 <Solution>
+    <Folder Name="/AI/">
+        <File Path="src/AI/README.md" />
+        <Project Path="src/AI/01.DurableAgent.Console/01.DurableAgent.Console.csproj" />
+    </Folder>
+    <Folder Name="/Articles/">
+        <File Path="src/Articles/README.md" />
+        <Project Path="src/Articles/01.Interceptors.Aot/01.Interceptors.Aot.csproj" />
+        <Project Path="src/Articles/03.AtomicContinuations.SqlServer/03.AtomicContinuations.SqlServer.csproj" />
+    </Folder>
+    <Folder Name="/Basic/">
+        <File Path="src/Basic/README.md" />
+        <Project Path="src/Basic/01.QuickStart.Console/01.QuickStart.Console.csproj" />
+        <Project Path="src/Basic/02.NativeAot.Worker/02.NativeAot.Worker.csproj" />
+        <Project Path="src/Basic/03.SqlServer.Cluster/03.SqlServer.Cluster.csproj" />
+        <Project Path="src/Basic/04.Benchmarks/04.Benchmarks.csproj" />
+        <Project Path="src/Basic/05.CryptoProbe.Aot/05.CryptoProbe.Aot.csproj" />
+        <Project Path="src/Basic/06.Observability.Counters/06.Observability.Counters.csproj" />
+        <Project Path="src/Basic/07.Dashboard.Aot/07.Dashboard.Aot.csproj" />
+        <Project Path="src/Basic/08.WebApiProgress/08.WebApiProgress.csproj" />
+        <Project Path="src/Basic/09.BlazorDashboard/09.BlazorDashboard.csproj" />
+    </Folder>
     <Folder Name="/Patterns/">
         <File Path="src/Patterns/README.md" />
         <Project Path="src/Patterns/01.JobQueues/01.JobQueues.csproj" />
@@ -21,23 +42,6 @@
         <Project Path="src/Patterns/31.MigrateQuartz/31.MigrateQuartz.csproj" />
         <Project Path="src/Patterns/32.MigrateChannels/32.MigrateChannels.csproj" />
         <Project Path="src/Patterns/33.MigrateBrokers/33.MigrateBrokers.csproj" />
-    </Folder>
-    <Folder Name="/Articles/">
-        <File Path="src/Articles/README.md" />
-        <Project Path="src/Articles/01.Interceptors.Aot/01.Interceptors.Aot.csproj" />
-        <Project Path="src/Articles/03.AtomicContinuations.SqlServer/03.AtomicContinuations.SqlServer.csproj" />
-    </Folder>
-    <Folder Name="/Basic/">
-        <File Path="src/Basic/README.md" />
-        <Project Path="src/Basic/01.QuickStart.Console/01.QuickStart.Console.csproj" />
-        <Project Path="src/Basic/02.NativeAot.Worker/02.NativeAot.Worker.csproj" />
-        <Project Path="src/Basic/03.SqlServer.Cluster/03.SqlServer.Cluster.csproj" />
-        <Project Path="src/Basic/04.Benchmarks/04.Benchmarks.csproj" />
-        <Project Path="src/Basic/05.CryptoProbe.Aot/05.CryptoProbe.Aot.csproj" />
-        <Project Path="src/Basic/06.Observability.Counters/06.Observability.Counters.csproj" />
-        <Project Path="src/Basic/07.Dashboard.Aot/07.Dashboard.Aot.csproj" />
-        <Project Path="src/Basic/08.WebApiProgress/08.WebApiProgress.csproj" />
-        <Project Path="src/Basic/09.BlazorDashboard/09.BlazorDashboard.csproj" />
     </Folder>
     <Folder Name="/Solution Items/">
         <File Path="README.md" />

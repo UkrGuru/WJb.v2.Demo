@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="../../src/AI/01.DurableAgent.Console/01.DurableAgent.Console.csproj" />
+  <Project Path="01.DurableAgent.Tests/01.DurableAgent.Tests.csproj" />
+</Solution>

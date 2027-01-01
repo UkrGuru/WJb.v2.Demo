@@ -1,0 +1,20 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <OutputType>Exe</OutputType>
+        <PublishAot>true</PublishAot>
+        <IsAotCompatible>true</IsAotCompatible>
+        <!-- Suppress experimental MEAI diagnostics (IDecisionClient, RoutingChatClient) -->
+        <NoWarn>$(NoWarn);MEAI001</NoWarn>
+        <AssemblyName>DurableAgent.Console</AssemblyName>
+        <RootNamespace>DurableAgent.Console</RootNamespace>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="WJb" Version="2.0.0" />
+        <PackageReference Include="Microsoft.Extensions.AI" Version="11.1.0" />
+        <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.1" Condition="'$(TargetFramework)' == 'net10.0'" />
+        <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="11.0.0" Condition="'$(TargetFramework)' == 'net11.0'" />
+    </ItemGroup>
+
+</Project>
